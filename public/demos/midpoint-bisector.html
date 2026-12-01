@@ -362,6 +362,176 @@
         max-height: 38vh;
       }
     }
+
+    @media (max-width: 900px) {
+      body {
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+
+      header {
+        padding: 10px 12px;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 8px 10px;
+      }
+
+      .brand {
+        font-size: 15px;
+        letter-spacing: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .header-actions {
+        gap: 6px;
+      }
+
+      .action-btn {
+        font-size: 12px;
+        padding: 5px 10px;
+        border-radius: 7px;
+        white-space: nowrap;
+      }
+
+      #fullscreenBtn {
+        display: none;
+      }
+
+      .tabs {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        width: 100%;
+      }
+
+      .tab-btn {
+        font-size: 12px;
+        padding: 7px 4px;
+        border-radius: 8px;
+        line-height: 1.25;
+        text-align: center;
+      }
+
+      main {
+        display: flex;
+        flex-direction: column;
+        padding: 10px 10px 24px;
+        gap: 10px;
+        flex: none;
+      }
+
+      .stage-card {
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      .stage-toolbar {
+        padding: 8px 10px;
+        gap: 8px;
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .preset-group {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 6px;
+        padding-bottom: 2px;
+      }
+
+      .preset-group::-webkit-scrollbar {
+        display: none;
+      }
+
+      .preset-btn {
+        font-size: 12px;
+        padding: 5px 10px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .slider-wrap {
+        font-size: 13px;
+        justify-content: space-between;
+      }
+
+      .slider-wrap input[type="range"] {
+        flex: 1;
+        width: auto;
+      }
+
+      .canvas-wrap {
+        width: 100%;
+        height: 290px;
+        min-height: 250px;
+        flex: none;
+      }
+
+      .drag-tip {
+        left: 8px;
+        right: 8px;
+        bottom: 6px;
+        font-size: 11.5px;
+        padding: 4px 10px;
+        text-align: center;
+      }
+
+      .side-panel {
+        max-height: none;
+        overflow: visible;
+        gap: 10px;
+      }
+
+      .panel-card {
+        border-radius: 12px;
+        padding: 12px 12px;
+      }
+
+      .panel-title {
+        font-size: 14px;
+        margin-bottom: 8px;
+      }
+
+      .badge {
+        font-size: 11.5px;
+        padding: 2px 8px;
+      }
+
+      .metrics {
+        gap: 8px;
+      }
+
+      .metric {
+        padding: 8px 10px;
+      }
+
+      .metric-label {
+        font-size: 12px;
+      }
+
+      .metric-val {
+        font-size: 19px;
+      }
+
+      .metric.highlight .metric-val {
+        font-size: 24px;
+      }
+
+      .metric-sub {
+        font-size: 12px;
+      }
+
+      .proof-box {
+        font-size: 14px;
+        line-height: 1.75;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1292,8 +1462,9 @@
       }
     });
 
-    // 初始渲染
-    switchTab("angle");
+    // 初始渲染（支持 ?tab=midpoint / ?tab=gap / ?tab=angle 直达指定模块）
+    const initTab = new URLSearchParams(window.location.search).get("tab");
+    switchTab(["angle", "midpoint", "gap"].includes(initTab) ? initTab : "midpoint");
   </script>
 </body>
 </html>
