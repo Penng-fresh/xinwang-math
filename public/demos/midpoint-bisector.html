@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>双中点与双角平分线 · 动态演示课件</title>
+  <style>
+    :root {
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --blue: #0284c7;
+      --green: #059669;
+      --purple: #7c3aed;
+      --accent: #ea580c;
+      --accent-soft: rgba(234, 88, 12, 0.16);
+      --blue-soft: rgba(2, 132, 199, 0.12);
+      --green-soft: rgba(5, 150, 105, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      color: #334155;
+      font-size: 16px;
+      font-weight: 600;
+      padding: 9px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .action-btn {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .action-btn:hover {
+      background: #f1f5f9;
+    }
+
+    .action-btn.on {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: #fff7ed;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      gap: 18px;
+      padding: 18px 24px;
+      min-height: 0;
+    }
+
+    .stage-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    .stage-toolbar {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: #fcfdff;
+    }
+
+    .preset-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .preset-btn {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    .slider-wrap input[type="range"] {
+      width: 120px;
+      cursor: pointer;
+      accent-color: var(--primary);
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .drag-tip {
+      position: absolute;
+      left: 18px;
+      bottom: 14px;
+      background: rgba(124, 58, 237, 0.1);
+      color: var(--purple);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .panel-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 0 0 12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .badge {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #eff6ff;
+      color: var(--primary);
+    }
+
+    .badge.warn {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .metric.full {
+      grid-column: 1 / -1;
+    }
+
+    .metric.highlight {
+      background: #fff7ed;
+      border: 2px solid var(--accent);
+    }
+
+    .metric-label {
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .metric-val {
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric.highlight .metric-label {
+      color: #c2410c;
+    }
+
+    .metric.highlight .metric-val {
+      font-size: 30px;
+      color: var(--accent);
+    }
+
+    .metric-sub {
+      font-size: 14px;
+      color: #9a3412;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+
+    .proof-box {
+      font-size: 17px;
+      line-height: 1.9;
+      color: #1e293b;
+      font-weight: 600;
+    }
+
+    .proof-box .line {
+      margin: 2px 0;
+    }
+
+    .proof-box .em {
+      color: var(--accent);
+      font-weight: 800;
+    }
+
+    .proof-box .blue { color: var(--blue); }
+    .proof-box .green { color: var(--green); }
+
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      line-height: 1.05;
+      margin: 0 3px;
+      font-size: 0.78em;
+      font-weight: 800;
+    }
+
+    .frac .num {
+      border-bottom: 1.8px solid currentColor;
+      padding: 0 3px 1px 3px;
+    }
+
+    .frac .den {
+      padding: 1px 3px 0 3px;
+    }
+
+    .hidden { display: none !important; }
+
+    .handle {
+      cursor: grab;
+    }
+
+    .handle:active {
+      cursor: grabbing;
+    }
+
+    @media (max-width: 1020px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      .side-panel {
+        max-height: 38vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">初一数学 · 动态几何演示</div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="angle">一、双角平分线（71–72页）</button>
+      <button class="tab-btn" data-tab="midpoint">二、双中点模型（68页）</button>
+      <button class="tab-btn" data-tab="gap">三、隔段双中点（70页例3）</button>
+    </div>
+    <div class="header-actions">
+      <button id="toggleProofBtn" class="action-btn on">推导过程：显示</button>
+      <button id="fullscreenBtn" class="action-btn">全屏投屏</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 左侧画布区 -->
+    <section class="stage-card">
+      <div class="stage-toolbar" id="toolbar-angle">
+        <div class="preset-group">
+          <button class="preset-btn" data-angle-preset="p71-in">71页引例（130°, 内部）</button>
+          <button class="preset-btn" data-angle-preset="p71-out">71页拓展（130°, 外部）</button>
+          <button class="preset-btn" data-angle-preset="p72-in">72页变式（100°, 内部）</button>
+          <button class="preset-btn" data-angle-preset="p72-opp">72页变式（外部对顶区）</button>
+          <button class="preset-btn" data-angle-preset="p74">74页探究（90°直角）</button>
+        </div>
+        <div class="slider-wrap">
+          <span>固定 ∠AOC：</span>
+          <input id="angleFixSlider" type="range" min="40" max="160" step="2" value="130" />
+          <span id="angleFixLabel">130°</span>
+        </div>
+      </div>
+
+      <div class="stage-toolbar hidden" id="toolbar-midpoint">
+        <div class="preset-group">
+          <button class="preset-btn" data-mid-preset="in">68页引例（C 在线段 AB 上）</button>
+          <button class="preset-btn" data-mid-preset="right">68页拓展（C 在 AB 延长线上）</button>
+          <button class="preset-btn" data-mid-preset="left">拓展（C 在 BA 延长线上）</button>
+        </div>
+        <div class="slider-wrap">
+          <span>固定 AB：</span>
+          <input id="midFixSlider" type="range" min="6" max="20" step="2" value="12" />
+          <span id="midFixLabel">12</span>
+        </div>
+      </div>
+
+      <div class="stage-toolbar hidden" id="toolbar-gap">
+        <div class="preset-group">
+          <button class="preset-btn" data-gap-preset="p70">70页例3原题（CD=5, MN=8, AB=11）</button>
+          <button class="preset-btn" data-gap-preset="wide">调宽 CD 观察变化</button>
+        </div>
+        <div class="slider-wrap">
+          <span>拖动点 C 或点 D，观察 MN 与 AB、CD 的关系</span>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <svg id="svg-angle" viewBox="0 0 820 560"></svg>
+        <svg id="svg-midpoint" class="hidden" viewBox="0 0 820 500"></svg>
+        <svg id="svg-gap" class="hidden" viewBox="0 0 820 500"></svg>
+        <div class="drag-tip" id="dragTip">按住紫色圆点拖动旋转，观察橙色夹角</div>
+      </div>
+    </section>
+
+    <!-- 右侧数据与推导区 -->
+    <aside class="side-panel">
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>实时读数</span>
+          <span id="stateBadge" class="badge">OB 在 ∠AOC 内部</span>
+        </div>
+        <div id="metricsBox" class="metrics"></div>
+      </div>
+
+      <div class="panel-card" id="proofCard">
+        <div class="panel-title">
+          <span>同步规范推导（一步一行）</span>
+        </div>
+        <div id="proofBox" class="proof-box"></div>
+      </div>
+
+      <div class="panel-card" style="padding: 13px 18px; background: #f8fafc;">
+        <div id="summaryTip" style="font-size: 15px; line-height: 1.7; color: #334155; font-weight: 600;"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const HALF = '<span class="frac"><span class="num">1</span><span class="den">2</span></span>';
+    let currentTab = "angle";
+    let showProof = true;
+
+    function el(tag, attrs = {}, text = null) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        node.setAttribute(k, v);
+      }
+      if (text !== null) node.textContent = text;
+      return node;
+    }
+
+    function rad(deg) { return (deg * Math.PI) / 180; }
+    function deg(r) { return (r * 180) / Math.PI; }
+    function normDeg(d) { return ((d % 360) + 360) % 360; }
+    function fmtNum(v) {
+      const r = Math.round(v * 10) / 10;
+      return Number.isInteger(r) ? String(r) : r.toFixed(1);
+    }
+
+    // 数学坐标系转 SVG：0° 水平向右，逆时针为正
+    function pt(cx, cy, r, angleDeg) {
+      const a = rad(angleDeg);
+      return { x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) };
+    }
+
+    // 绘制从 startDeg 逆时针扫过 sweepDeg（正数）的扇形或圆弧
+    function sectorPath(cx, cy, r, startDeg, sweepDeg, closed = true) {
+      const p1 = pt(cx, cy, r, startDeg);
+      const p2 = pt(cx, cy, r, startDeg + sweepDeg);
+      const largeArc = sweepDeg > 180 ? 1 : 0;
+      if (closed) {
+        return `M ${cx} ${cy} L ${p1.x} ${p1.y} A ${r} ${r} 0 ${largeArc} 0 ${p2.x} ${p2.y} Z`;
+      }
+      return `M ${p1.x} ${p1.y} A ${r} ${r} 0 ${largeArc} 0 ${p2.x} ${p2.y}`;
+    }
+
+    // 计算两射线（角度 a1, a2）之间的劣角（<=180°）起点（逆时针）与跨度及角平分线方向
+    function minorAngle(a1, a2) {
+      const d1 = normDeg(a1);
+      const d2 = normDeg(a2);
+      const ccw = normDeg(d2 - d1);
+      if (ccw <= 180) {
+        return { start: d1, sweep: ccw, mid: normDeg(d1 + ccw / 2) };
+      } else {
+        const s = 360 - ccw;
+        return { start: d2, sweep: s, mid: normDeg(d2 + s / 2) };
+      }
+    }
+
+    function clientToSvg(svg, clientX, clientY) {
+      const rect = svg.getBoundingClientRect();
+      const vb = svg.viewBox.baseVal;
+      return {
+        x: ((clientX - rect.left) / rect.width) * vb.width,
+        y: ((clientY - rect.top) / rect.height) * vb.height,
+      };
+    }
+
+    // =========================================================================
+    // 模块一：双角平分线（71–72 页）
+    // OC 固定在 0°（水平向右），OA 固定在 angleAOC（默认 130°），OB 自由旋转
+    // OD 平分 ∠AOB，OE 平分 ∠BOC
+    // =========================================================================
+    const angleState = {
+      aoc: 130,
+      ob: 50,
+      dragging: false,
+      cx: 410,
+      cy: 315,
+      rayLen: 235,
+    };
+
+    function renderAngle() {
+      const svg = document.getElementById("svg-angle");
+      svg.innerHTML = "";
+      const { cx, cy, rayLen, aoc, ob } = angleState;
+
+      // 背景淡圆与参考虚线（反向延长线，辅助看内外区域）
+      svg.appendChild(el("circle", {
+        cx, cy, r: rayLen, fill: "none", stroke: "#eef2f7", "stroke-width": 1.5, "stroke-dasharray": "6 6"
+      }));
+
+      // 两个角（均取 <= 180° 的角）
+      const angAOB = minorAngle(aoc, ob);
+      const angBOC = minorAngle(0, ob);
+      const angDOE = minorAngle(angAOB.mid, angBOC.mid);
+
+      // 判定 OB 所在位置（4 种区域）
+      // 1. 内部：0 < ob < aoc
+      // 2. 外部（靠近 OA 一侧）：aoc < ob < 180
+      // 3. 外部（靠近 OC 一侧）：aoc + 180 < ob < 360
+      // 4. 外部（对顶角区域）：180 < ob < aoc + 180
+      let mode = "inside";
+      if (ob > 0 && ob < aoc) mode = "inside";
+      else if (ob > aoc && ob < 180) mode = "out-left";
+      else if (ob > aoc + 180 && ob < 360) mode = "out-right";
+      else mode = "out-opp";
+
+      // 填充 ∠DOE 高亮扇形
+      if (angDOE.sweep > 0.2) {
+        svg.appendChild(el("path", {
+          d: sectorPath(cx, cy, 118, angDOE.start, angDOE.sweep, true),
+          fill: "rgba(234, 88, 12, 0.18)",
+          stroke: "#ea580c",
+          "stroke-width": 2.5
+        }));
+      }
+
+      // 辅助弧：∠AOB（淡蓝）与 ∠BOC（淡绿）
+      if (angAOB.sweep > 0.5) {
+        svg.appendChild(el("path", {
+          d: sectorPath(cx, cy, 62, angAOB.start, angAOB.sweep, false),
+          fill: "none", stroke: "#0284c7", "stroke-width": 2, opacity: 0.55
+        }));
+      }
+      if (angBOC.sweep > 0.5) {
+        svg.appendChild(el("path", {
+          d: sectorPath(cx, cy, 80, angBOC.start, angBOC.sweep, false),
+          fill: "none", stroke: "#059669", "stroke-width": 2, opacity: 0.55
+        }));
+      }
+
+      // 若 ∠AOC == 90°，画直角符号
+      if (Math.abs(aoc - 90) < 0.1) {
+        const s = 22;
+        svg.appendChild(el("path", {
+          d: `M ${cx + s} ${cy} L ${cx + s} ${cy - s} L ${cx} ${cy - s}`,
+          fill: "none", stroke: "#334155", "stroke-width": 2
+        }));
+      }
+
+      // 画射线函数
+      function drawRay(angleDeg, label, color, width, dash = "", labelOffset = 22) {
+        const p = pt(cx, cy, rayLen, angleDeg);
+        const attrs = {
+          x1: cx, y1: cy, x2: p.x, y2: p.y,
+          stroke: color, "stroke-width": width, "stroke-linecap": "round"
+        };
+        if (dash) attrs["stroke-dasharray"] = dash;
+        svg.appendChild(el("line", attrs));
+
+        const lp = pt(cx, cy, rayLen + labelOffset, angleDeg);
+        svg.appendChild(el("text", {
+          x: lp.x, y: lp.y + 7,
+          "text-anchor": "middle",
+          "font-size": "24",
+          "font-weight": "800",
+          fill: color
+        }, label));
+      }
+
+      // 固定射线 OA, OC
+      drawRay(0, "C", "#1e293b", 4);
+      drawRay(aoc, "A", "#1e293b", 4);
+
+      // 两条角平分线 OD（蓝）, OE（绿）
+      drawRay(angAOB.mid, "D", "#0284c7", 3, "8 5", 24);
+      drawRay(angBOC.mid, "E", "#059669", 3, "8 5", 24);
+
+      // 动射线 OB（紫）
+      drawRay(ob, "B", "#7c3aed", 4, "", 32);
+
+      // 在扇形中间标注 ∠DOE 度数
+      const dp = pt(cx, cy, 146, angDOE.mid);
+      svg.appendChild(el("text", {
+        x: dp.x, y: dp.y + 7,
+        "text-anchor": "middle",
+        "font-size": "22",
+        "font-weight": "800",
+        fill: "#ea580c"
+      }, `${fmtNum(angDOE.sweep)}°`));
+
+      // 顶点 O
+      svg.appendChild(el("circle", { cx, cy, r: 6, fill: "#1e293b" }));
+      svg.appendChild(el("text", {
+        x: cx - 18, y: cy + 28,
+        "font-size": "22", "font-weight": "800", fill: "#1e293b"
+      }, "O"));
+
+      // 图例说明（左上角）
+      const legendItems = [
+        { color: "#1e293b", text: "OA、OC：固定角两边" },
+        { color: "#7c3aed", text: "OB：可拖动动射线" },
+        { color: "#0284c7", text: "OD：∠AOB 平分线" },
+        { color: "#059669", text: "OE：∠BOC 平分线" },
+      ];
+      legendItems.forEach((item, idx) => {
+        const y = 30 + idx * 26;
+        svg.appendChild(el("line", {
+          x1: 22, y1: y - 5, x2: 46, y2: y - 5,
+          stroke: item.color, "stroke-width": 4,
+          "stroke-dasharray": idx >= 2 ? "6 4" : ""
+        }));
+        svg.appendChild(el("text", {
+          x: 54, y, "font-size": "15", "font-weight": "700", fill: "#334155"
+        }, item.text));
+      });
+
+      // 可拖动圆点手柄（放在 OB 射线 82% 处）
+      const hp = pt(cx, cy, rayLen * 0.82, ob);
+      svg.appendChild(el("circle", {
+        cx: hp.x, cy: hp.y, r: 19, fill: "rgba(124, 58, 237, 0.18)", class: "handle", id: "obHandleRing"
+      }));
+      svg.appendChild(el("circle", {
+        cx: hp.x, cy: hp.y, r: 10, fill: "#7c3aed", stroke: "#fff", "stroke-width": 3, class: "handle", id: "obHandle"
+      }));
+
+      // 更新右侧数据与推导
+      if (currentTab === "angle") {
+        updateAngleSidebar(angAOB.sweep, angBOC.sweep, angDOE.sweep, mode);
+      }
+    }
+
+    function updateAngleSidebar(aob, boc, doe, mode) {
+      const badge = document.getElementById("stateBadge");
+      const metrics = document.getElementById("metricsBox");
+      const proof = document.getElementById("proofBox");
+      const tip = document.getElementById("summaryTip");
+      const half = angleState.aoc / 2;
+
+      const modeMap = {
+        "inside": { text: "OB 在 ∠AOC 内部", warn: false },
+        "out-left": { text: "OB 在 ∠AOC 外部（OA 外侧）", warn: false },
+        "out-right": { text: "OB 在 ∠AOC 外部（OC 外侧）", warn: false },
+        "out-opp": { text: "OB 在外部（对顶角区域）", warn: true },
+      };
+      badge.textContent = modeMap[mode].text;
+      badge.className = modeMap[mode].warn ? "badge warn" : "badge";
+
+      const relationText = mode === "out-opp"
+        ? `此时 ∠DOE = 180° − ${HALF}∠AOC = ${fmtNum(180 - half)}°`
+        : `恒等于 ${HALF}∠AOC = ${fmtNum(half)}°（与 OB 位置无关！）`;
+
+      metrics.innerHTML = `
+        <div class="metric full">
+          <div class="metric-label">固定大角 ∠AOC</div>
+          <div class="metric-val">${fmtNum(angleState.aoc)}°</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" style="color:#0284c7;">∠AOB（随 OB 变）</div>
+          <div class="metric-val" style="color:#0284c7;">${fmtNum(aob)}°</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" style="color:#059669;">∠BOC（随 OB 变）</div>
+          <div class="metric-val" style="color:#059669;">${fmtNum(boc)}°</div>
+        </div>
+        <div class="metric full highlight">
+          <div class="metric-label">双角平分线夹角 ∠DOE</div>
+          <div class="metric-val">${fmtNum(doe)}°</div>
+          <div class="metric-sub">${relationText}</div>
+        </div>
+      `;
+
+      let lines = [];
+      if (mode === "inside") {
+        lines = [
+          `∵ OD 平分 ∠AOB，OE 平分 ∠BOC，`,
+          `∴ <span class="blue">∠DOB = ${HALF}∠AOB</span>，<span class="green">∠BOE = ${HALF}∠BOC</span>，`,
+          `∴ ∠DOE = ∠DOB + ∠BOE`,
+          `= ${HALF}∠AOB + ${HALF}∠BOC`,
+          `= ${HALF}(∠AOB + ∠BOC)`,
+          `= ${HALF}∠AOC = <span class="em">${fmtNum(half)}°</span>。`
+        ];
+      } else if (mode === "out-left") {
+        lines = [
+          `∵ OD 平分 ∠AOB，OE 平分 ∠BOC，`,
+          `∴ <span class="blue">∠DOB = ${HALF}∠AOB</span>，<span class="green">∠BOE = ${HALF}∠BOC</span>，`,
+          `∴ ∠DOE = ∠BOE − ∠DOB`,
+          `= ${HALF}∠BOC − ${HALF}∠AOB`,
+          `= ${HALF}(∠BOC − ∠AOB)`,
+          `= ${HALF}∠AOC = <span class="em">${fmtNum(half)}°</span>。`
+        ];
+      } else if (mode === "out-right") {
+        lines = [
+          `∵ OD 平分 ∠AOB，OE 平分 ∠BOC，`,
+          `∴ <span class="blue">∠DOB = ${HALF}∠AOB</span>，<span class="green">∠BOE = ${HALF}∠BOC</span>，`,
+          `∴ ∠DOE = ∠DOB − ∠BOE`,
+          `= ${HALF}∠AOB − ${HALF}∠BOC`,
+          `= ${HALF}(∠AOB − ∠BOC)`,
+          `= ${HALF}∠AOC = <span class="em">${fmtNum(half)}°</span>。`
+        ];
+      } else {
+        lines = [
+          `∵ ∠AOB + ∠BOC = 360° − ∠AOC，`,
+          `∵ OD 平分 ∠AOB，OE 平分 ∠BOC，`,
+          `∴ ∠DOE = ${HALF}∠AOB + ${HALF}∠BOC`,
+          `= ${HALF}(360° − ∠AOC)`,
+          `= 180° − ${HALF}∠AOC = <span class="em">${fmtNum(180 - half)}°</span>。`
+        ];
+      }
+      proof.innerHTML = lines.map(l => `<div class="line">${l}</div>`).join("");
+
+      tip.innerHTML = mode === "out-opp"
+        ? `注意（对应 72 页变式第 3 问）：当动射线转到对顶角区域时，夹角变成 180° − ${HALF}∠AOC，所以外部旋转有 2 个答案！`
+        : "口诀：一条射线分出三个角，任意两角的角平分线夹角 = 第三个角的一半（内加外减，结论相同）。";
+    }
+
+    // 绑定双角平分线拖拽
+    (function initAngleDrag() {
+      const svg = document.getElementById("svg-angle");
+      function updateFromEvent(e) {
+        const p = clientToSvg(svg, e.clientX, e.clientY);
+        const a = normDeg(deg(Math.atan2(angleState.cy - p.y, p.x - angleState.cx)));
+        // 吸附到整数度，且避免与 OA / OC / 反向延长线完全重合
+        let snapped = Math.round(a);
+        const avoid = [0, 360, angleState.aoc, 180, normDeg(angleState.aoc + 180)];
+        for (const v of avoid) {
+          if (Math.abs(snapped - v) < 2) {
+            snapped = normDeg(v + (snapped >= v ? 2 : -2));
+          }
+        }
+        angleState.ob = normDeg(snapped);
+        renderAngle();
+      }
+
+      svg.addEventListener("pointerdown", (e) => {
+        const p = clientToSvg(svg, e.clientX, e.clientY);
+        const hp = pt(angleState.cx, angleState.cy, angleState.rayLen * 0.82, angleState.ob);
+        const dist = Math.hypot(p.x - hp.x, p.y - hp.y);
+        // 点手柄或点到 OB 附近都能拖
+        if (dist < 42 || Math.hypot(p.x - angleState.cx, p.y - angleState.cy) > 35) {
+          angleState.dragging = true;
+          svg.setPointerCapture(e.pointerId);
+          updateFromEvent(e);
+        }
+      });
+      svg.addEventListener("pointermove", (e) => {
+        if (!angleState.dragging) return;
+        updateFromEvent(e);
+      });
+      svg.addEventListener("pointerup", () => { angleState.dragging = false; });
+      svg.addEventListener("pointercancel", () => { angleState.dragging = false; });
+    })();
+
+    // =========================================================================
+    // 模块二：双中点模型（68 页）
+    // A 固定在 x=0，B 固定在 x=abLen，C 可在 [-10, abLen + 10] 拖动
+    // =========================================================================
+    const midState = {
+      ab: 12,
+      c: 7.5,
+      dragging: false,
+    };
+
+    function renderMidpoint() {
+      const svg = document.getElementById("svg-midpoint");
+      svg.innerHTML = "";
+
+      const y = 260;
+      const scale = 22; // 1 单位 = 22px
+      const originX = 410 - (midState.ab * scale) / 2;
+      const toX = (u) => originX + u * scale;
+
+      const xA = toX(0);
+      const xB = toX(midState.ab);
+      const xC = toX(midState.c);
+      const mVal = midState.c / 2;
+      const nVal = (midState.ab + midState.c) / 2;
+      const xM = toX(mVal);
+      const xN = toX(nVal);
+
+      const ac = Math.abs(midState.c);
+      const bc = Math.abs(midState.ab - midState.c);
+      const mn = Math.abs(nVal - mVal);
+
+      // 延长线底线
+      svg.appendChild(el("line", {
+        x1: 50, y1: y, x2: 770, y2: y,
+        stroke: "#cbd5e1", "stroke-width": 3, "stroke-dasharray": "8 6"
+      }));
+
+      // 固定线段 AB（粗深色）
+      svg.appendChild(el("line", {
+        x1: xA, y1: y, x2: xB, y2: y,
+        stroke: "#1e293b", "stroke-width": 6, "stroke-linecap": "round"
+      }));
+
+      // 若 C 在外部，把延伸出的实际线段也画实线
+      if (midState.c > midState.ab) {
+        svg.appendChild(el("line", {
+          x1: xB, y1: y, x2: xC, y2: y,
+          stroke: "#7c3aed", "stroke-width": 4, opacity: 0.7
+        }));
+      } else if (midState.c < 0) {
+        svg.appendChild(el("line", {
+          x1: xC, y1: y, x2: xA, y2: y,
+          stroke: "#7c3aed", "stroke-width": 4, opacity: 0.7
+        }));
+      }
+
+      // 顶部大括号指示 MN（橙红）
+      const bracketY = y - 62;
+      const leftMN = Math.min(xM, xN);
+      const rightMN = Math.max(xM, xN);
+      svg.appendChild(el("line", {
+        x1: leftMN, y1: y, x2: rightMN, y2: y,
+        stroke: "#ea580c", "stroke-width": 9, opacity: 0.85
+      }));
+      svg.appendChild(el("path", {
+        d: `M ${leftMN} ${y - 14} L ${leftMN} ${bracketY} L ${rightMN} ${bracketY} L ${rightMN} ${y - 14}`,
+        fill: "none", stroke: "#ea580c", "stroke-width": 3
+      }));
+      const midX = (leftMN + rightMN) / 2;
+      svg.appendChild(el("text", {
+        x: midX - 28, y: bracketY - 14,
+        "text-anchor": "end", "font-size": "24", "font-weight": "800", fill: "#ea580c"
+      }, `MN = ${fmtNum(mn)} =`));
+      // SVG 规范上下分数 1/2
+      svg.appendChild(el("text", {
+        x: midX - 8, y: bracketY - 26,
+        "text-anchor": "middle", "font-size": "17", "font-weight": "800", fill: "#ea580c"
+      }, "1"));
+      svg.appendChild(el("line", {
+        x1: midX - 18, y1: bracketY - 21, x2: midX + 2, y2: bracketY - 21,
+        stroke: "#ea580c", "stroke-width": 2.2
+      }));
+      svg.appendChild(el("text", {
+        x: midX - 8, y: bracketY - 5,
+        "text-anchor": "middle", "font-size": "17", "font-weight": "800", fill: "#ea580c"
+      }, "2"));
+      svg.appendChild(el("text", {
+        x: midX + 8, y: bracketY - 14,
+        "text-anchor": "start", "font-size": "24", "font-weight": "800", fill: "#ea580c"
+      }, "AB"));
+
+      // 底部标注固定 AB
+      const abY = y + 72;
+      svg.appendChild(el("path", {
+        d: `M ${xA} ${y + 38} L ${xA} ${abY} L ${xB} ${abY} L ${xB} ${y + 38}`,
+        fill: "none", stroke: "#475569", "stroke-width": 2.5
+      }));
+      svg.appendChild(el("text", {
+        x: (xA + xB) / 2, y: abY + 26,
+        "text-anchor": "middle", "font-size": "20", "font-weight": "700", fill: "#334155"
+      }, `固定线段 AB = ${fmtNum(midState.ab)}`));
+
+      // 画点与标签
+      function drawPoint(x, label, color, labelYOffset = 34, radius = 7) {
+        svg.appendChild(el("circle", { cx: x, cy: y, r: radius, fill: color, stroke: "#fff", "stroke-width": 2.5 }));
+        svg.appendChild(el("text", {
+          x, y: y + labelYOffset,
+          "text-anchor": "middle", "font-size": "23", "font-weight": "800", fill: color
+        }, label));
+      }
+
+      drawPoint(xA, "A", "#1e293b", 34, 7);
+      drawPoint(xB, "B", "#1e293b", 34, 7);
+      drawPoint(xM, "M", "#0284c7", -22, 7);
+      drawPoint(xN, "N", "#059669", -22, 7);
+
+      // 动点 C 手柄
+      svg.appendChild(el("circle", {
+        cx: xC, cy: y, r: 21, fill: "rgba(124, 58, 237, 0.18)", class: "handle"
+      }));
+      drawPoint(xC, "C", "#7c3aed", 40, 10);
+
+      // 图例
+      const legend = [
+        { color: "#0284c7", text: "M：AC 中点" },
+        { color: "#059669", text: "N：BC 中点" },
+        { color: "#7c3aed", text: "C：可左右拖动的动点" },
+      ];
+      legend.forEach((it, idx) => {
+        svg.appendChild(el("circle", { cx: 34 + idx * 190, cy: 36, r: 6, fill: it.color }));
+        svg.appendChild(el("text", { x: 48 + idx * 190, y: 42, "font-size": "16", "font-weight": "700", fill: "#334155" }, it.text));
+      });
+
+      if (currentTab === "midpoint") {
+        updateMidSidebar(ac, bc, mn);
+      }
+    }
+
+    function updateMidSidebar(ac, bc, mn) {
+      const badge = document.getElementById("stateBadge");
+      const metrics = document.getElementById("metricsBox");
+      const proof = document.getElementById("proofBox");
+      const tip = document.getElementById("summaryTip");
+
+      let mode = "in";
+      if (midState.c > midState.ab) mode = "right";
+      else if (midState.c < 0) mode = "left";
+
+      badge.className = "badge";
+      badge.textContent = mode === "in" ? "点 C 在线段 AB 上" : (mode === "right" ? "点 C 在 AB 延长线上" : "点 C 在 BA 延长线上");
+
+      metrics.innerHTML = `
+        <div class="metric full">
+          <div class="metric-label">固定线段 AB</div>
+          <div class="metric-val">${fmtNum(midState.ab)}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" style="color:#0284c7;">AC（随 C 变）</div>
+          <div class="metric-val" style="color:#0284c7;">${fmtNum(ac)}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" style="color:#059669;">BC（随 C 变）</div>
+          <div class="metric-val" style="color:#059669;">${fmtNum(bc)}</div>
+        </div>
+        <div class="metric full highlight">
+          <div class="metric-label">两中点距离 MN</div>
+          <div class="metric-val">${fmtNum(mn)}</div>
+          <div class="metric-sub">恒等于 ${HALF}AB = ${fmtNum(midState.ab / 2)}（点 C 怎么动都不变！）</div>
+        </div>
+      `;
+
+      let lines = [];
+      if (mode === "in") {
+        lines = [
+          `∵ M、N 分别是 AC、BC 的中点，`,
+          `∴ <span class="blue">MC = ${HALF}AC</span>，<span class="green">CN = ${HALF}BC</span>，`,
+          `∴ MN = MC + CN`,
+          `= ${HALF}AC + ${HALF}BC`,
+          `= ${HALF}(AC + BC)`,
+          `= ${HALF}AB = <span class="em">${fmtNum(mn)}</span>。`
+        ];
+      } else if (mode === "right") {
+        lines = [
+          `∵ M、N 分别是 AC、BC 的中点，`,
+          `∴ <span class="blue">MC = ${HALF}AC</span>，<span class="green">NC = ${HALF}BC</span>，`,
+          `∴ MN = MC − NC`,
+          `= ${HALF}AC − ${HALF}BC`,
+          `= ${HALF}(AC − BC)`,
+          `= ${HALF}AB = <span class="em">${fmtNum(mn)}</span>。`
+        ];
+      } else {
+        lines = [
+          `∵ M、N 分别是 AC、BC 的中点，`,
+          `∴ <span class="blue">MC = ${HALF}AC</span>，<span class="green">NC = ${HALF}BC</span>，`,
+          `∴ MN = NC − MC`,
+          `= ${HALF}BC − ${HALF}AC`,
+          `= ${HALF}(BC − AC)`,
+          `= ${HALF}AB = <span class="em">${fmtNum(mn)}</span>。`
+        ];
+      }
+      proof.innerHTML = lines.map(l => `<div class="line">${l}</div>`).join("");
+      tip.textContent = "结论：一点把线段分成三条线段，任意两条线段的中点距离 = 第三条线段的一半。";
+    }
+
+    (function initMidDrag() {
+      const svg = document.getElementById("svg-midpoint");
+      function updateFromEvent(e) {
+        const p = clientToSvg(svg, e.clientX, e.clientY);
+        const scale = 22;
+        const originX = 410 - (midState.ab * scale) / 2;
+        let u = (p.x - originX) / scale;
+        u = Math.round(u * 2) / 2; // 0.5 步进
+        const minU = -(originX - 70) / scale;
+        const maxU = (750 - originX) / scale;
+        u = Math.max(minU, Math.min(maxU, u));
+        // 避免和 A、B 重合
+        if (Math.abs(u) < 0.5) u = u >= 0 ? 0.5 : -0.5;
+        if (Math.abs(u - midState.ab) < 0.5) u = u >= midState.ab ? midState.ab + 0.5 : midState.ab - 0.5;
+        midState.c = u;
+        renderMidpoint();
+      }
+      svg.addEventListener("pointerdown", (e) => {
+        midState.dragging = true;
+        svg.setPointerCapture(e.pointerId);
+        updateFromEvent(e);
+      });
+      svg.addEventListener("pointermove", (e) => {
+        if (!midState.dragging) return;
+        updateFromEvent(e);
+      });
+      svg.addEventListener("pointerup", () => { midState.dragging = false; });
+      svg.addEventListener("pointercancel", () => { midState.dragging = false; });
+    })();
+
+    // =========================================================================
+    // 模块三：隔段双中点（70 页例 3）
+    // A=0, B=ab, C 与 D 在线段 AB 上（C < D），M 为 AC 中点，N 为 BD 中点
+    // =========================================================================
+    const gapState = {
+      ab: 11,
+      c: 3,
+      d: 8,
+      dragging: null, // 'c' or 'd'
+    };
+
+    function renderGap() {
+      const svg = document.getElementById("svg-gap");
+      svg.innerHTML = "";
+
+      const y = 260;
+      const scale = 52;
+      const originX = 410 - (gapState.ab * scale) / 2;
+      const toX = (u) => originX + u * scale;
+
+      const xA = toX(0);
+      const xB = toX(gapState.ab);
+      const xC = toX(gapState.c);
+      const xD = toX(gapState.d);
+      const mVal = gapState.c / 2;
+      const nVal = (gapState.d + gapState.ab) / 2;
+      const xM = toX(mVal);
+      const xN = toX(nVal);
+
+      const cd = gapState.d - gapState.c;
+      const mn = nVal - mVal;
+
+      // 主线段 AB
+      svg.appendChild(el("line", {
+        x1: xA, y1: y, x2: xB, y2: y,
+        stroke: "#1e293b", "stroke-width": 6, "stroke-linecap": "round"
+      }));
+
+      // 高亮 MN（橙红）
+      svg.appendChild(el("line", {
+        x1: xM, y1: y, x2: xN, y2: y,
+        stroke: "#ea580c", "stroke-width": 9, opacity: 0.78
+      }));
+
+      // 中间段 CD（紫色加粗叠层）
+      svg.appendChild(el("line", {
+        x1: xC, y1: y, x2: xD, y2: y,
+        stroke: "#7c3aed", "stroke-width": 9, opacity: 0.85
+      }));
+
+      // 上方大括号 MN
+      const topY = y - 72;
+      svg.appendChild(el("path", {
+        d: `M ${xM} ${y - 16} L ${xM} ${topY} L ${xN} ${topY} L ${xN} ${y - 16}`,
+        fill: "none", stroke: "#ea580c", "stroke-width": 3
+      }));
+      svg.appendChild(el("text", {
+        x: (xM + xN) / 2, y: topY - 12,
+        "text-anchor": "middle", "font-size": "23", "font-weight": "800", fill: "#ea580c"
+      }, `MN = ${fmtNum(mn)}`));
+
+      // 下方括号 CD
+      const cdY = y + 54;
+      svg.appendChild(el("path", {
+        d: `M ${xC} ${y + 22} L ${xC} ${cdY} L ${xD} ${cdY} L ${xD} ${y + 22}`,
+        fill: "none", stroke: "#7c3aed", "stroke-width": 2.5
+      }));
+      svg.appendChild(el("text", {
+        x: (xC + xD) / 2, y: cdY + 24,
+        "text-anchor": "middle", "font-size": "20", "font-weight": "800", fill: "#7c3aed"
+      }, `CD = ${fmtNum(cd)}`));
+
+      // 最下方 AB
+      const abY = y + 108;
+      svg.appendChild(el("path", {
+        d: `M ${xA} ${y + 28} L ${xA} ${abY} L ${xB} ${abY} L ${xB} ${y + 28}`,
+        fill: "none", stroke: "#475569", "stroke-width": 2.5
+      }));
+      svg.appendChild(el("text", {
+        x: (xA + xB) / 2, y: abY + 26,
+        "text-anchor": "middle", "font-size": "21", "font-weight": "800", fill: "#1e293b"
+      }, `AB = ${fmtNum(gapState.ab)}`));
+
+      function drawPt(x, label, color, dy = -22, r = 7) {
+        svg.appendChild(el("circle", { cx: x, cy: y, r, fill: color, stroke: "#fff", "stroke-width": 2.5 }));
+        svg.appendChild(el("text", {
+          x, y: y + dy, "text-anchor": "middle", "font-size": "22", "font-weight": "800", fill: color
+        }, label));
+      }
+
+      drawPt(xA, "A", "#1e293b", -22, 7);
+      drawPt(xB, "B", "#1e293b", -22, 7);
+      drawPt(xM, "M", "#0284c7", -22, 7);
+      drawPt(xN, "N", "#059669", -22, 7);
+
+      // 两个可拖手柄 C、D
+      svg.appendChild(el("circle", { cx: xC, cy: y, r: 19, fill: "rgba(124,58,237,0.18)", class: "handle" }));
+      drawPt(xC, "C", "#7c3aed", 36, 9);
+      svg.appendChild(el("circle", { cx: xD, cy: y, r: 19, fill: "rgba(124,58,237,0.18)", class: "handle" }));
+      drawPt(xD, "D", "#7c3aed", 36, 9);
+
+      if (currentTab === "gap") {
+        updateGapSidebar(cd, mn);
+      }
+    }
+
+    function updateGapSidebar(cd, mn) {
+      const badge = document.getElementById("stateBadge");
+      const metrics = document.getElementById("metricsBox");
+      const proof = document.getElementById("proofBox");
+      const tip = document.getElementById("summaryTip");
+
+      badge.className = "badge";
+      badge.textContent = "C、D 在线段 AB 上";
+
+      metrics.innerHTML = `
+        <div class="metric">
+          <div class="metric-label" style="color:#7c3aed;">中间段 CD</div>
+          <div class="metric-val" style="color:#7c3aed;">${fmtNum(cd)}</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label" style="color:#ea580c;">两中点距 MN</div>
+          <div class="metric-val" style="color:#ea580c;">${fmtNum(mn)}</div>
+        </div>
+        <div class="metric full highlight">
+          <div class="metric-label">总长 AB = 2MN − CD</div>
+          <div class="metric-val">${fmtNum(gapState.ab)}</div>
+          <div class="metric-sub">验算：2 × ${fmtNum(mn)} − ${fmtNum(cd)} = ${fmtNum(2 * mn - cd)}</div>
+        </div>
+      `;
+
+      const mcNd = mn - cd;
+      const lines = [
+        `∵ MN = ${fmtNum(mn)}，CD = ${fmtNum(cd)}，`,
+        `∴ MC + ND = MN − CD = ${fmtNum(mcNd)}，`,
+        `∵ M、N 分别是 AC、BD 的中点，`,
+        `∴ AC + BD = 2(MC + ND) = ${fmtNum(2 * mcNd)}，`,
+        `∴ AB = AC + BD + CD = <span class="em">${fmtNum(gapState.ab)}</span>。`,
+        `（通式：CD = 2MN − AB = 2b − a）`
+      ];
+      proof.innerHTML = lines.map(l => `<div class="line">${l}</div>`).join("");
+      tip.textContent = "讲 70 页例 3 时，只拖 C 或 D 保持 CD 长度不变，MN 也不会变——学生一眼就懂「整体求 MC + ND」。";
+    }
+
+    (function initGapDrag() {
+      const svg = document.getElementById("svg-gap");
+      function posToU(e) {
+        const p = clientToSvg(svg, e.clientX, e.clientY);
+        const scale = 52;
+        const originX = 410 - (gapState.ab * scale) / 2;
+        return Math.round(((p.x - originX) / scale) * 2) / 2;
+      }
+      svg.addEventListener("pointerdown", (e) => {
+        const u = posToU(e);
+        gapState.dragging = Math.abs(u - gapState.c) <= Math.abs(u - gapState.d) ? "c" : "d";
+        svg.setPointerCapture(e.pointerId);
+      });
+      svg.addEventListener("pointermove", (e) => {
+        if (!gapState.dragging) return;
+        const u = posToU(e);
+        if (gapState.dragging === "c") {
+          gapState.c = Math.max(1, Math.min(gapState.d - 1, u));
+        } else {
+          gapState.d = Math.max(gapState.c + 1, Math.min(gapState.ab - 1, u));
+        }
+        renderGap();
+      });
+      svg.addEventListener("pointerup", () => { gapState.dragging = null; });
+      svg.addEventListener("pointercancel", () => { gapState.dragging = null; });
+    })();
+
+    // =========================================================================
+    // 标签页切换、滑块与预设按钮
+    // =========================================================================
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      ["angle", "midpoint", "gap"].forEach(t => {
+        document.getElementById(`toolbar-${t}`).classList.toggle("hidden", t !== tab);
+        document.getElementById(`svg-${t}`).classList.toggle("hidden", t !== tab);
+      });
+
+      const dragTip = document.getElementById("dragTip");
+      if (tab === "angle") {
+        dragTip.textContent = "按住紫色圆点拖动旋转射线 OB，观察橙色夹角 ∠DOE";
+        renderAngle();
+      } else if (tab === "midpoint") {
+        dragTip.textContent = "按住紫色点 C 左右拖动（可拖到延长线上），观察橙色线段 MN";
+        renderMidpoint();
+      } else {
+        dragTip.textContent = "按住紫色点 C 或 D 左右拖动，观察 MN 与 CD、AB 的关系";
+        renderGap();
+      }
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // 角度滑块与预设
+    const angleSlider = document.getElementById("angleFixSlider");
+    const angleLabel = document.getElementById("angleFixLabel");
+    angleSlider.addEventListener("input", () => {
+      angleState.aoc = Number(angleSlider.value);
+      angleLabel.textContent = `${angleState.aoc}°`;
+      renderAngle();
+    });
+
+    document.querySelectorAll("[data-angle-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.anglePreset;
+        if (k === "p71-in") { angleState.aoc = 130; angleState.ob = 50; }
+        else if (k === "p71-out") { angleState.aoc = 130; angleState.ob = 330; }
+        else if (k === "p72-in") { angleState.aoc = 100; angleState.ob = 30; }
+        else if (k === "p72-opp") { angleState.aoc = 100; angleState.ob = 230; }
+        else if (k === "p74") { angleState.aoc = 90; angleState.ob = 150; }
+        angleSlider.value = angleState.aoc;
+        angleLabel.textContent = `${angleState.aoc}°`;
+        renderAngle();
+      });
+    });
+
+    // 双中点滑块与预设
+    const midSlider = document.getElementById("midFixSlider");
+    const midLabel = document.getElementById("midFixLabel");
+    midSlider.addEventListener("input", () => {
+      midState.ab = Number(midSlider.value);
+      midLabel.textContent = String(midState.ab);
+      renderMidpoint();
+    });
+
+    document.querySelectorAll("[data-mid-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.midPreset;
+        if (k === "in") midState.c = midState.ab * 0.6;
+        else if (k === "right") midState.c = midState.ab + 6;
+        else if (k === "left") midState.c = -5;
+        renderMidpoint();
+      });
+    });
+
+    // 隔段双中点预设
+    document.querySelectorAll("[data-gap-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.gapPreset;
+        if (k === "p70") { gapState.ab = 11; gapState.c = 3; gapState.d = 8; }
+        else if (k === "wide") { gapState.ab = 11; gapState.c = 2; gapState.d = 9; }
+        renderGap();
+      });
+    });
+
+    // 推导过程显示/隐藏
+    const proofBtn = document.getElementById("toggleProofBtn");
+    const proofCard = document.getElementById("proofCard");
+    proofBtn.addEventListener("click", () => {
+      showProof = !showProof;
+      proofCard.classList.toggle("hidden", !showProof);
+      proofBtn.classList.toggle("on", showProof);
+      proofBtn.textContent = showProof ? "推导过程：显示" : "推导过程：隐藏";
+    });
+
+    // 全屏切换
+    document.getElementById("fullscreenBtn").addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
+    // 初始渲染
+    switchTab("angle");
+  </script>
+</body>
+</html>
