@@ -1,7 +1,7 @@
 // Vercel Serverless Function - AI 批改代理
 // 前端上传图片 → 后端经统一网关调 Gemini（支持热切 DeepSeek）→ 确定性验算 → 返回批改结果
 
-import { codeVerifyRationalSteps } from "./lib/rationalCheck.js";
+import { codeVerifyRationalSteps } from "../lib/rationalCheck.js";
 import { checkRateLimit } from "../lib/ratelimit.js";
 import { getAIConfig, extractAIErrorMessage } from "../lib/ai.js";
 

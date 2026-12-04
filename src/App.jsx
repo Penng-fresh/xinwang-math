@@ -1,69 +1,13 @@
 import { useState, useRef, useEffect } from "react";
-import katex from "katex";
 import "katex/dist/katex.min.css";
+import { MathText } from "./components/MathText.jsx";
+import TutorView from "./tutor/TutorView.jsx";
+import TutorInbox from "./tutor/TutorInbox.jsx";
 import ExamRoster from "./exam/ExamRoster.jsx";
 import ExamBuilder from "./exam/ExamBuilder.jsx";
 import ExamParent from "./exam/ExamParent.jsx";
 import SheetInbox from "./exam/SheetInbox.jsx";
 import PaperDocx from "./exam/PaperDocx.jsx";
-
-// MathText：把 AI 返回的混合文本（中文 + LaTeX 公式）渲染成可读排版。
-// AI 有时会用 $...$ 包裹公式（如 $\frac{1}{2}$），有时直接裸写 \frac{1}{2}，
-// 还会图省事直接写 5/3 这种斜杠分数 —— 三种情况都要渲染成真正的分数排版，
-// 不能让家长看到 "5/3" 这种半成品写法。
-function MathText({ children }) {
-  const text = String(children ?? "");
-  if (!text) return <span />;
-
-  // 第一步：先按 $...$ 整体切分（优先处理带定界符的完整公式块）
-  // 同时也匹配裸露的 \frac{}{} 和 \sqrt{}，统一放入 parts 队列
-  const parts = [];
-  // 正则：匹配 $...$（非贪婪）或 \frac{}{} 或 \sqrt{} 三种情况
-  const TOKEN = /\$([^$]+)\$|\\frac\{[^{}]*\}\{[^{}]*\}|\\sqrt\{[^{}]*\}/g;
-  let last = 0, m;
-  while ((m = TOKEN.exec(text)) !== null) {
-    if (m.index > last) parts.push({ t: "text", v: text.slice(last, m.index) });
-    // m[1] 有值说明是 $...$ 包裹的，取内部公式；否则整体就是 \frac 或 \sqrt
-    parts.push({ t: "formula", v: m[1] !== undefined ? m[1] : m[0] });
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) parts.push({ t: "text", v: text.slice(last) });
-
-  // 第二步：把斜杠分数 a/b 转成 \frac{a}{b}
-  // 公式内部直接替换；普通文字里要先把 a/b 拆出来单独当公式渲染
-  // 只认 1~3 位数字，且前后不能紧挨数字/小数点/斜杠，避免误伤日期、编号、连分数
-  const pieces = [];
-  parts.forEach((p) => {
-    if (p.t === "formula") {
-      pieces.push({ t: "formula", v: p.v.replace(/(\d{1,3})\s*\/\s*(\d{1,3})/g, "\\frac{$1}{$2}") });
-      return;
-    }
-    const src = p.v;
-    const RE = /(\d{1,3})\s*\/\s*(\d{1,3})/g;
-    let l = 0, mm;
-    while ((mm = RE.exec(src)) !== null) {
-      const before = src[mm.index - 1];
-      const after = src[mm.index + mm[0].length];
-      if (before && /[\d./]/.test(before)) continue;
-      if (after && /[\d./]/.test(after)) continue;
-      if (mm.index > l) pieces.push({ t: "text", v: src.slice(l, mm.index) });
-      pieces.push({ t: "formula", v: `\\frac{${mm[1]}}{${mm[2]}}` });
-      l = mm.index + mm[0].length;
-    }
-    if (l < src.length) pieces.push({ t: "text", v: src.slice(l) });
-  });
-
-  return <>{pieces.map((p, i) => {
-    if (p.t === "formula") {
-      try {
-        const html = katex.renderToString(p.v, { throwOnError: false, displayMode: false, strict: false });
-        return <span key={i} dangerouslySetInnerHTML={{ __html: html }} />;
-      } catch { return <span key={i}>{p.v}</span>; }
-    }
-    // 普通文字：去掉孤立的 $ 符号（可能是 AI 格式不规范的残留）
-    return <span key={i}>{p.v.replace(/\$/g, "")}</span>;
-  })}</>;
-}
 
 // 全局样式注入
 const GlobalStyle = () => {
@@ -491,7 +435,7 @@ function ResultPanel({ result }) {
   );
 }
 
-function ParentView({ onGoExam }) {
+function ParentView({ onGoExam, onSwitchTutor }) {
   const [image,setImage]=useState(null);
   const [preview,setPreview]=useState(null);
   const [studentName,setStudentName]=useState("");
@@ -552,7 +496,13 @@ function ParentView({ onGoExam }) {
         </div>
         {onGoExam&&<button onClick={onGoExam} style={{background:"transparent",border:"1px solid rgba(240,232,208,0.25)",color:"#d0c0a0",borderRadius:16,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>考试答题卡上传 ›</button>}
       </div>
-      <div style={{padding:"20px 16px",maxWidth:680,margin:"0 auto"}}>
+      <div style={{padding:"16px 16px 20px",maxWidth:680,margin:"0 auto"}}>
+        {onSwitchTutor&&(
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,background:"#ece4d4",padding:4,borderRadius:12,marginBottom:14}}>
+            <button style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:700,cursor:"default",fontFamily:"inherit"}}>✍️ 计算题查错</button>
+            <button onClick={onSwitchTutor} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>💡 拍照讲题（启发引导）</button>
+          </div>
+        )}
         <div style={{background:"#fdf3dc",border:"1px solid #e8c870",borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:12.5,color:"#7a5a20",lineHeight:1.8}}>
           ⚠️ <b>批改结果由 AI 自动生成，仅供参考，不代表最终标准答案。</b>AI 是根据规则和概率去判断解题过程，可能出现误判。如果发现批改结果和实际情况不符，欢迎随时联系彭老师核实，我会及时修正。
         </div>
@@ -675,8 +625,8 @@ function TeacherView({ onLogout, password }) {
         </div>
       </div>
       <div style={{padding:"20px 16px",maxWidth:680,margin:"0 auto"}}>
-        <div style={{display:"flex",gap:5,marginBottom:14}}>{[["subs","作业批改"],["roster","学生名单"],["exam","考试"],["sheets","答题卡"],["paper","试卷分析"]].map(([k,label])=>(<button key={k} onClick={()=>setTab(k)} style={{flex:1,background:tab===k?"#2a2218":"#fff",color:tab===k?"#f0e8d0":"#8a7a5a",border:"1px solid "+(tab===k?"#2a2218":"#e0d0b0"),borderRadius:9,padding:"9px 2px",fontSize:11.5,cursor:"pointer",fontFamily:"inherit",fontWeight:tab===k?700:400,whiteSpace:"nowrap"}}>{label}</button>))}</div>
-        {tab==="roster"?<ExamRoster password={password}/>:tab==="exam"?<ExamBuilder password={password}/>:tab==="sheets"?<SheetInbox password={password}/>:tab==="paper"?<PaperDocx password={password}/>:<>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,marginBottom:14}}>{[["subs","作业批改"],["tutor","拍照答疑"],["roster","学生名单"],["exam","考试"],["sheets","答题卡"],["paper","试卷分析"]].map(([k,label])=>(<button key={k} onClick={()=>setTab(k)} style={{background:tab===k?"#2a2218":"#fff",color:tab===k?"#f0e8d0":"#8a7a5a",border:"1px solid "+(tab===k?"#2a2218":"#e0d0b0"),borderRadius:9,padding:"9px 4px",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:tab===k?700:400,whiteSpace:"nowrap"}}>{label}</button>))}</div>
+        {tab==="tutor"?<TutorInbox password={password}/>:tab==="roster"?<ExamRoster password={password}/>:tab==="exam"?<ExamBuilder password={password}/>:tab==="sheets"?<SheetInbox password={password}/>:tab==="paper"?<PaperDocx password={password}/>:<>
         {listError&&<div style={{background:"#fde8e8",border:"1px solid #f0a0a0",borderRadius:10,padding:"10px 14px",color:"#a03030",fontSize:13,marginBottom:12}}>⚠ {listError}</div>}
         {list.length===0?(
           <div style={{textAlign:"center",padding:"40px 20px",color:"#8a7a5a",background:"#faf6ee",borderRadius:14,border:"1px dashed #c8b898"}}>
@@ -723,11 +673,11 @@ function TeacherView({ onLogout, password }) {
 //  主入口 - 路由控制
 // ══════════════════════════════════════════════════
 export default function App() {
-  // 读取 URL 参数：upload.html 会跳转到 /?page=exam，必须在这里识别
-  // 否则家长点链接进来会落到「作业批改」页，找不到答题卡上传入口
+  // 读取 URL 参数：?page=exam 直达答题卡上传，?page=tutor 直达拍照讲题，其余默认「计算题查错」
+  const initPageParam = new URLSearchParams(location.search).get("page");
   const [page, setPage] = useState(
-    new URLSearchParams(location.search).get("page") === "exam" ? "exam" : "tool"
-  ); // home | tool | login | teacher | exam
+    initPageParam === "exam" ? "exam" : initPageParam === "tutor" ? "tutor" : "tool"
+  ); // home | tool | tutor | login | teacher | exam
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
@@ -759,7 +709,15 @@ export default function App() {
   if (page === "tool") return (
     <>
       <GlobalStyle />
-      <ParentView onGoExam={() => setPage("exam")} />
+      <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={() => setPage("tutor")} />
+      <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
+    </>
+  );
+
+  if (page === "tutor") return (
+    <>
+      <GlobalStyle />
+      <TutorView onSwitchGrade={() => setPage("tool")} onGoExam={() => setPage("exam")} />
       <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
     </>
   );

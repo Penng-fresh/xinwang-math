@@ -1,6 +1,7 @@
 {
   "functions": {
     "api/grade.js": { "maxDuration": 300 },
-    "api/paper.js": { "maxDuration": 300 }
+    "api/paper.js": { "maxDuration": 300 },
+    "api/tutor.js": { "maxDuration": 120 }
   }
 }
