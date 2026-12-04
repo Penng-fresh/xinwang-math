@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { MathBlock } from "../components/MathText.jsx";
+import { MathText, MathBlock } from "../components/MathText.jsx";
 
 const RECENT_NAMES_KEY = "recent_student_names";
 const getRecentNames = () => {
@@ -72,7 +72,7 @@ const QUICK_PROMPTS = [
   "不太会列式，再给一点提示",
 ];
 
-export default function TutorView({ onSwitchGrade, onGoExam }) {
+export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [studentName, setStudentName] = useState("");
@@ -466,7 +466,7 @@ export default function TutorView({ onSwitchGrade, onGoExam }) {
               {problemSummary && (
                 <div style={{ fontSize: 12.5, color: "#5a4a30", lineHeight: 1.6 }}>
                   <b>题目确认：</b>
-                  {problemSummary}
+                  <MathText>{problemSummary}</MathText>
                 </div>
               )}
               {photoExpanded && preview && (
@@ -634,6 +634,16 @@ export default function TutorView({ onSwitchGrade, onGoExam }) {
               style={{ width: "100%", background: "transparent", color: "#6a5a40", border: "1px solid #c8b898", borderRadius: 10, padding: 11, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}
             >
               换一道新题
+            </button>
+          </div>
+        )}
+        {onGoTeacher && (
+          <div style={{ textAlign: "right", marginTop: 18 }}>
+            <button
+              onClick={onGoTeacher}
+              style={{ background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "7px 15px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
+            >
+              教师后台
             </button>
           </div>
         )}

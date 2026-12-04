@@ -717,8 +717,7 @@ export default function App() {
   if (page === "tutor") return (
     <>
       <GlobalStyle />
-      <TutorView onSwitchGrade={() => setPage("tool")} onGoExam={() => setPage("exam")} />
-      <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
+      <TutorView onSwitchGrade={() => setPage("tool")} onGoExam={() => setPage("exam")} onGoTeacher={() => setPage("login")} />
     </>
   );
 

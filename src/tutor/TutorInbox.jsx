@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { MathBlock } from "../components/MathText.jsx";
+import { MathText, MathBlock } from "../components/MathText.jsx";
 
 function fmtTime(ts) {
   if (!ts) return "";
@@ -194,7 +194,7 @@ export default function TutorInbox({ password }) {
 
                     {item.problemSummary && (
                       <div style={{ fontSize: 12.5, color: "#4a3a20", lineHeight: 1.5, marginBottom: 3 }}>
-                        {item.problemSummary}
+                        <MathText>{item.problemSummary}</MathText>
                       </div>
                     )}
 
