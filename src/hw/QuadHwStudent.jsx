@@ -9,6 +9,8 @@ import {
 
 const NAME_STORAGE_KEY = "xw_quad_hw_student_name";
 const PROGRESS_STORAGE_KEY = "xw_quad_hw_progress_v1";
+const MAX_SELECT_QUESTIONS = 3;
+const MAX_UPLOAD_IMAGES = 3;
 
 function loadLocalProgress() {
   try {
@@ -25,7 +27,7 @@ function saveLocalProgress(map) {
   } catch (_) {}
 }
 
-// 压缩手写应用题照片：长边 1300px，保证公式小字与坐标轴清晰，同时控制传输体积
+// 压缩手写应用题照片：长边 1400px，一页两题也能看清公式小字与坐标轴
 function compressHwImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -34,7 +36,7 @@ function compressHwImage(file) {
       const img = new Image();
       img.onerror = () => reject(new Error("图片解析失败"));
       img.onload = () => {
-        const MAX = 1300;
+        const MAX = 1400;
         let w = img.width;
         let h = img.height;
         if (w > MAX || h > MAX) {
@@ -75,7 +77,7 @@ const STATUS_META = {
   pass_first: { text: "一次通过", bg: "#e6f5ea", border: "#7bc48a", color: "#226b34", icon: "✓" },
   pass_fixed: { text: "订正通过", bg: "#e5f1fc", border: "#7cb0e6", color: "#1d568f", icon: "✓" },
   needs_fix: { text: "有错待订正", bg: "#fdeee8", border: "#e89878", color: "#a83818", icon: "✗" },
-  blank: { text: "尚未动笔", bg: "#f4efe4", border: "#cbb994", color: "#7a5e28", icon: "✎" },
+  blank: { text: "未动笔/未拍到", bg: "#f4efe4", border: "#cbb994", color: "#7a5e28", icon: "✎" },
 };
 
 const QUICK_ASK = [
@@ -86,11 +88,12 @@ const QUICK_ASK = [
 
 export default function QuadHwStudent() {
   const [studentName, setStudentName] = useState("");
-  const [selectedQId, setSelectedQId] = useState(QUAD_HW_QUESTIONS[0].id);
+  // 多选题号：默认勾第 1 天的 2 道题（同在 P8）
+  const [selectedQIds, setSelectedQIds] = useState(["d1_q1", "d1_q2"]);
   const [progress, setProgress] = useState({});
   const [showSkipList, setShowSkipList] = useState(false);
 
-  // 上传前照片（最多 2 张）
+  // 上传前照片（最多 3 张）
   const [images, setImages] = useState([]);
   const [note, setNote] = useState("");
 
@@ -98,7 +101,7 @@ export default function QuadHwStudent() {
   const [sessionId, setSessionId] = useState("");
   const [sessionToken, setSessionToken] = useState("");
   const [status, setStatus] = useState("");
-  const [errorTag, setErrorTag] = useState("");
+  const [sessionItems, setSessionItems] = useState([]);
   const [messages, setMessages] = useState([]);
   const [remainingTurns, setRemainingTurns] = useState(8);
   const [remainingPhotos, setRemainingPhotos] = useState(4);
@@ -128,7 +131,17 @@ export default function QuadHwStudent() {
       const savedName = localStorage.getItem(NAME_STORAGE_KEY) || "";
       if (savedName) setStudentName(savedName);
     } catch (_) {}
-    setProgress(loadLocalProgress());
+    const prog = loadLocalProgress();
+    setProgress(prog);
+    // 自动帮学生定位到第一个还有未通过题目的那天
+    for (const d of QUAD_HW_DAYS) {
+      const dayQs = QUAD_HW_QUESTIONS.filter((q) => q.day === d.day);
+      const todo = dayQs.filter((q) => prog[q.id] !== "pass_first" && prog[q.id] !== "pass_fixed");
+      if (todo.length > 0) {
+        setSelectedQIds(todo.map((q) => q.id));
+        break;
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -137,21 +150,43 @@ export default function QuadHwStudent() {
     }
   }, [messages.length, sending, revealing]);
 
-  const currentQ = QUAD_HW_QUESTIONS.find((q) => q.id === selectedQId) || QUAD_HW_QUESTIONS[0];
+  const selectedQuestions = QUAD_HW_QUESTIONS.filter((q) => selectedQIds.includes(q.id));
   const passedCount = QUAD_HW_QUESTIONS.filter((q) => {
     const st = progress[q.id];
     return st === "pass_first" || st === "pass_fixed";
   }).length;
 
-  const updateLocalQStatus = (qId, nextStatus) => {
+  const toggleQuestion = (qId) => {
+    setError("");
+    setSelectedQIds((prev) => {
+      if (prev.includes(qId)) {
+        return prev.filter((id) => id !== qId);
+      }
+      if (prev.length >= MAX_SELECT_QUESTIONS) {
+        setError(`一次最多勾选 ${MAX_SELECT_QUESTIONS} 道题，拍太多字太小容易看混哦`);
+        return prev;
+      }
+      return [...prev, qId];
+    });
+  };
+
+  const selectDayPair = (dayNum) => {
+    setError("");
+    const dayIds = QUAD_HW_QUESTIONS.filter((q) => q.day === dayNum).map((q) => q.id);
+    const allSelected = dayIds.every((id) => selectedQIds.includes(id)) && selectedQIds.length === dayIds.length;
+    setSelectedQIds(allSelected ? [] : dayIds);
+  };
+
+  const syncLocalProgressFromItems = (items) => {
+    if (!Array.isArray(items) || items.length === 0) return;
     setProgress((prev) => {
-      // 如果本地已经是「一次通过」，不降级覆盖
-      const old = prev[qId];
-      const merged =
-        old === "pass_first" && nextStatus !== "pass_first"
-          ? old
-          : nextStatus;
-      const next = { ...prev, [qId]: merged };
+      const next = { ...prev };
+      for (const it of items) {
+        if (!it?.questionId || !it?.status) continue;
+        const old = next[it.questionId];
+        next[it.questionId] =
+          old === "pass_first" && it.status !== "pass_first" ? old : it.status;
+      }
       saveLocalProgress(next);
       return next;
     });
@@ -163,9 +198,9 @@ export default function QuadHwStudent() {
       setError("请选择图片文件");
       return;
     }
-    const slots = Math.max(0, 2 - images.length);
+    const slots = Math.max(0, MAX_UPLOAD_IMAGES - images.length);
     if (slots === 0) {
-      setError("单道题最多拍 2 张照片，如需更换请先点右上角 × 删除");
+      setError(`单次提交最多拍 ${MAX_UPLOAD_IMAGES} 张照片，如需更换请先点右上角 × 删除`);
       return;
     }
     setError("正在压缩照片...");
@@ -175,7 +210,7 @@ export default function QuadHwStudent() {
         const c = await compressHwImage(f);
         added.push(c);
       }
-      setImages((prev) => [...prev, ...added].slice(0, 2));
+      setImages((prev) => [...prev, ...added].slice(0, MAX_UPLOAD_IMAGES));
       setError("");
     } catch (e) {
       setError("图片处理失败：" + e.message);
@@ -185,7 +220,7 @@ export default function QuadHwStudent() {
   const handlePickRevisionPhoto = async (file) => {
     if (!file || !file.type.startsWith("image/")) return;
     if (remainingPhotos <= 0) {
-      setError("这道题补拍次数已用完，可以直接打字追问或查看规范解答。");
+      setError("这次作业补拍次数已用完，可以直接打字追问或查看规范解答。");
       return;
     }
     setError("正在压缩订正照片...");
@@ -204,8 +239,12 @@ export default function QuadHwStudent() {
       setError("请先填写你的姓名，方便彭老师课前统计作业情况");
       return;
     }
+    if (selectedQuestions.length === 0) {
+      setError("请先勾选至少 1 道要批改的题号（同一页 2 道题可以一起勾）");
+      return;
+    }
     if (images.length === 0) {
-      setError("请先拍下这道题的手写解题过程");
+      setError("请先拍下你的手写解题过程");
       return;
     }
     try {
@@ -223,7 +262,7 @@ export default function QuadHwStudent() {
         body: JSON.stringify({
           action: "hw_start",
           packId: QUAD_HW_PACK_ID,
-          questionId: currentQ.id,
+          questionIds: selectedQuestions.map((q) => q.id),
           studentName: cleanName,
           images: images.map((im) => ({ data: im.data, mediaType: im.mediaType })),
           note: note.trim(),
@@ -236,13 +275,14 @@ export default function QuadHwStudent() {
       setSessionId(data.sessionId);
       setSessionToken(data.sessionToken);
       setStatus(data.status || "needs_fix");
-      setErrorTag(data.errorTag || "");
+      const items = Array.isArray(data.items) ? data.items : [];
+      setSessionItems(items);
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setRemainingTurns(typeof data.remainingTurns === "number" ? data.remainingTurns : 8);
       setRemainingPhotos(typeof data.remainingPhotos === "number" ? data.remainingPhotos : 4);
       setRevealedAnswer(Boolean(data.revealedAnswer));
       setPhotoExpanded(false);
-      updateLocalQStatus(currentQ.id, data.status || "needs_fix");
+      syncLocalProgressFromItems(items);
     } catch (e) {
       const isNet = /Load failed|Failed to fetch|NetworkError/i.test(e.message || "");
       setError(isNet ? "网络波动导致提交中断，请重试一次。" : e.message);
@@ -257,7 +297,7 @@ export default function QuadHwStudent() {
     const revImg = customText !== undefined ? null : pendingRevImg;
     if ((!text && !revImg) || sending || revealing || !sessionId) return;
     if (remainingTurns <= 0) {
-      setError("这道题已达到追问上限，可点下方查看完整解答或留到课上问彭老师。");
+      setError("这次作业已达到追问上限，可点下方查看完整解答或留到课上问彭老师。");
       return;
     }
 
@@ -296,14 +336,12 @@ export default function QuadHwStudent() {
       if (!res.ok || data.error) {
         throw new Error(data.error || "回复失败：" + res.statusText);
       }
-      if (Array.isArray(data.messages)) {
-        setMessages(data.messages);
+      if (Array.isArray(data.messages)) setMessages(data.messages);
+      if (data.status) setStatus(data.status);
+      if (Array.isArray(data.items)) {
+        setSessionItems(data.items);
+        syncLocalProgressFromItems(data.items);
       }
-      if (data.status) {
-        setStatus(data.status);
-        updateLocalQStatus(currentQ.id, data.status);
-      }
-      if (data.errorTag) setErrorTag(data.errorTag);
       if (typeof data.remainingTurns === "number") setRemainingTurns(data.remainingTurns);
       if (typeof data.remainingPhotos === "number") setRemainingPhotos(data.remainingPhotos);
     } catch (e) {
@@ -347,13 +385,13 @@ export default function QuadHwStudent() {
     }
   };
 
-  const resetForNextQuestion = (nextQId) => {
+  const resetForNext = (nextIds) => {
     setImages([]);
     setNote("");
     setSessionId("");
     setSessionToken("");
     setStatus("");
-    setErrorTag("");
+    setSessionItems([]);
     setMessages([]);
     setRemainingTurns(8);
     setRemainingPhotos(4);
@@ -363,12 +401,30 @@ export default function QuadHwStudent() {
     setInput("");
     setError("");
     setPhotoExpanded(false);
-    if (nextQId) setSelectedQId(nextQId);
+    if (Array.isArray(nextIds) && nextIds.length > 0) {
+      setSelectedQIds(nextIds);
+    }
   };
 
-  const nextIdx = QUAD_HW_QUESTIONS.findIndex((q) => q.id === currentQ.id) + 1;
-  const nextQuestion = nextIdx < QUAD_HW_QUESTIONS.length ? QUAD_HW_QUESTIONS[nextIdx] : null;
-  const stMeta = STATUS_META[status] || STATUS_META.needs_fix;
+  // 计算下一组未过关的题（优先按天给 2 道）
+  const nextTodoIds = (() => {
+    for (const d of QUAD_HW_DAYS) {
+      const dayQs = QUAD_HW_QUESTIONS.filter((q) => q.day === d.day);
+      const todo = dayQs.filter((q) => progress[q.id] !== "pass_first" && progress[q.id] !== "pass_fixed");
+      if (todo.length > 0) return todo.map((q) => q.id);
+    }
+    return [];
+  })();
+
+  const selectedSummaryText =
+    selectedQuestions.length === 0
+      ? "尚未勾选题目"
+      : selectedQuestions.map((q) => `${q.page}【${q.label}】`).join(" + ");
+
+  const allSessionPassed =
+    sessionItems.length > 0 &&
+    sessionItems.every((it) => it.status === "pass_first" || it.status === "pass_fixed");
+  const overallMeta = STATUS_META[status] || STATUS_META.needs_fix;
 
   return (
     <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "'Noto Sans SC','PingFang SC',sans-serif", paddingBottom: 32 }}>
@@ -384,12 +440,12 @@ export default function QuadHwStudent() {
       </div>
 
       <div style={{ padding: "14px 14px 20px", maxWidth: 680, margin: "0 auto" }}>
-        {/* ════════ 阶段 1：选题 + 拍照交作业 ════════ */}
+        {/* ════════ 阶段 1：多选题号 + 拍照交作业 ════════ */}
         {!sessionId ? (
           <>
             {/* 使用说明 */}
             <div style={{ background: "#fdf4df", border: "1px solid #e6c77a", borderRadius: 12, padding: "11px 14px", marginBottom: 14, fontSize: 12.5, color: "#6d4f1a", lineHeight: 1.75 }}>
-              <div><strong>每天做 2 道，写完拍照自查：</strong>先在讲义上认真写出过程，再点下面对应题号拍照上传。AI 会指出哪一步错了，你可以随时追问，改完后直接补拍复查。</div>
+              <div><strong>支持一页多题一起拍：</strong>如果同一页有 2 道题，直接把这 2 题都勾上，拍一整页一次上传就行（最多一次选 3 题）。AI 会逐题批改，错哪题改哪题、随时追问。</div>
               <button
                 type="button"
                 onClick={() => setShowSkipList((v) => !v)}
@@ -420,19 +476,53 @@ export default function QuadHwStudent() {
               />
             </div>
 
-            {/* 按 5 天选题号 */}
+            {/* 按 5 天多选题号 */}
             <div style={{ background: "#fff", border: "1px solid #e2d5bc", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: "#4a3a20", marginBottom: 10 }}>
-                2. 选择本次要批改的题号 <span style={{ color: "#8a7a5a", fontWeight: 400 }}>（一次提交 1 道题）</span>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: "#4a3a20" }}>
+                  2. 勾选本次要批改的题号 <span style={{ color: "#8a7a5a", fontWeight: 400 }}>（可多选，最多 {MAX_SELECT_QUESTIONS} 题）</span>
+                </div>
+                {selectedQIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQIds([])}
+                    style={{ background: "transparent", border: "none", color: "#9a7a4a", fontSize: 12, cursor: "pointer", padding: 0 }}
+                  >
+                    清空已选（{selectedQIds.length}）
+                  </button>
+                )}
               </div>
+
               {QUAD_HW_DAYS.map((d) => {
                 const dayQs = QUAD_HW_QUESTIONS.filter((q) => q.day === d.day);
+                const dayAllSelected =
+                  dayQs.every((q) => selectedQIds.includes(q.id)) &&
+                  selectedQIds.length === dayQs.length;
                 return (
                   <div key={d.day} style={{ marginBottom: 10 }}>
-                    <div style={{ fontSize: 11.5, color: "#8a7550", marginBottom: 5, fontWeight: 600 }}>{d.title}</div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 5 }}>
+                      <div style={{ fontSize: 11.5, color: "#8a7550", fontWeight: 600 }}>{d.title}</div>
+                      <button
+                        type="button"
+                        onClick={() => selectDayPair(d.day)}
+                        style={{
+                          background: dayAllSelected ? "#2a2218" : "#f5efe2",
+                          color: dayAllSelected ? "#f5ebd6" : "#7a5e28",
+                          border: "1px solid " + (dayAllSelected ? "#2a2218" : "#dfd0b0"),
+                          borderRadius: 10,
+                          padding: "2px 8px",
+                          fontSize: 11,
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          fontFamily: "inherit",
+                        }}
+                      >
+                        {dayAllSelected ? "✓ 已选这 2 题" : "选这 2 题"}
+                      </button>
+                    </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                       {dayQs.map((q) => {
-                        const active = q.id === selectedQId;
+                        const active = selectedQIds.includes(q.id);
                         const st = progress[q.id];
                         const isPass = st === "pass_first" || st === "pass_fixed";
                         const isFix = st === "needs_fix";
@@ -440,10 +530,7 @@ export default function QuadHwStudent() {
                           <button
                             key={q.id}
                             type="button"
-                            onClick={() => {
-                              setSelectedQId(q.id);
-                              setError("");
-                            }}
+                            onClick={() => toggleQuestion(q.id)}
                             style={{
                               textAlign: "left",
                               padding: "9px 10px",
@@ -457,17 +544,34 @@ export default function QuadHwStudent() {
                             }}
                           >
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                              <span style={{ fontSize: 13, fontWeight: 700 }}>
+                              <span style={{ fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}>
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    width: 15,
+                                    height: 15,
+                                    borderRadius: 4,
+                                    fontSize: 10.5,
+                                    background: active ? "#e0a838" : "#fff",
+                                    color: active ? "#2a2218" : "transparent",
+                                    border: active ? "none" : "1.5px solid #c5b494",
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  ✓
+                                </span>
                                 {q.page} 【{q.label}】
                               </span>
                               {isPass && (
-                                <span style={{ fontSize: 11, fontWeight: 700, color: active ? "#9be8a8" : "#267a3b" }}>✓ 已过</span>
+                                <span style={{ fontSize: 10.5, fontWeight: 700, color: active ? "#9be8a8" : "#267a3b" }}>已过</span>
                               )}
                               {!isPass && isFix && (
-                                <span style={{ fontSize: 11, fontWeight: 600, color: active ? "#ffba8a" : "#c04820" }}>待改</span>
+                                <span style={{ fontSize: 10.5, fontWeight: 600, color: active ? "#ffba8a" : "#c04820" }}>待改</span>
                               )}
                             </div>
-                            <div style={{ fontSize: 11.5, marginTop: 3, color: active ? "#d6c4a0" : "#78684e", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            <div style={{ fontSize: 11.5, marginTop: 3, paddingLeft: 20, color: active ? "#d6c4a0" : "#78684e", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                               {q.shortTitle}
                             </div>
                           </button>
@@ -482,10 +586,10 @@ export default function QuadHwStudent() {
             {/* 拍照上传手写过程 */}
             <div style={{ background: "#fff", border: "1px solid #e2d5bc", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
               <div style={{ fontSize: 12.5, fontWeight: 600, color: "#4a3a20", marginBottom: 4 }}>
-                3. 拍下 <span style={{ color: "#b86b08" }}>{currentQ.page}【{currentQ.label}】{currentQ.shortTitle}</span> 的解题过程
+                3. 拍下已勾选题目：<span style={{ color: "#b86b08" }}>{selectedSummaryText}</span>
               </div>
               <div style={{ fontSize: 11.5, color: "#8a7a5a", marginBottom: 10 }}>
-                请把这一道题的图形和完整过程拍正、拍清晰（若写得长可拍 2 张，不要把别的题拍进来）
+                同页 2 道题直接拍 1 张清晰整页即可；若跨页或写得长，最多可连拍 {MAX_UPLOAD_IMAGES} 张
               </div>
 
               {images.length > 0 && (
@@ -505,14 +609,14 @@ export default function QuadHwStudent() {
                 </div>
               )}
 
-              {images.length < 2 && (
+              {images.length < MAX_UPLOAD_IMAGES && (
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
                   <button
                     type="button"
                     onClick={() => camRef.current && camRef.current.click()}
                     style={{ flex: 1, minWidth: 130, background: "#2a2218", color: "#f5ebd6", border: "none", borderRadius: 10, padding: "11px 14px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
                   >
-                    📷 {images.length === 0 ? "直接拍照" : "补拍第 2 张"}
+                    📷 {images.length === 0 ? "直接拍照" : `补拍第 ${images.length + 1} 张`}
                   </button>
                   <button
                     type="button"
@@ -551,7 +655,7 @@ export default function QuadHwStudent() {
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="选填补充，如：第(2)问不确定是不是这样算"
+                placeholder="选填补充，如：作业2 第(2)问不太确定"
                 maxLength={200}
                 style={{ width: "100%", background: "#faf6ee", border: "1px solid #dfd2b8", borderRadius: 8, padding: "9px 11px", fontSize: 13, outline: "none", fontFamily: "inherit", color: "#2a2218" }}
               />
@@ -566,52 +670,80 @@ export default function QuadHwStudent() {
             <button
               type="button"
               onClick={handleStart}
-              disabled={loading}
+              disabled={loading || selectedQuestions.length === 0}
               style={{
                 width: "100%",
-                background: loading ? "#8a7a5a" : "#b86b08",
+                background: loading || selectedQuestions.length === 0 ? "#8a7a5a" : "#b86b08",
                 color: "#fff",
                 border: "none",
                 borderRadius: 12,
                 padding: "14px 18px",
-                fontSize: 16,
+                fontSize: 15.5,
                 fontWeight: 700,
-                cursor: loading ? "default" : "pointer",
+                cursor: loading || selectedQuestions.length === 0 ? "default" : "pointer",
                 fontFamily: "inherit",
                 boxShadow: "0 3px 12px rgba(184,107,8,0.22)",
               }}
             >
-              {loading ? `正在仔细批改你的过程…（已用 ${loadingSec} 秒）` : `提交批改 ${currentQ.page}【${currentQ.label}】`}
+              {loading
+                ? `正在逐题仔细批改…（已用 ${loadingSec} 秒）`
+                : selectedQuestions.length === 0
+                ? "请先勾选至少 1 道题"
+                : `提交批改（共 ${selectedQuestions.length} 题：${selectedQuestions.map((q) => q.label).join(" + ")}）`}
             </button>
           </>
         ) : (
-          /* ════════ 阶段 2：批改结果 + 多轮追问 + 订正补拍复查 ════════ */
+          /* ════════ 阶段 2：逐题判定 + 批改流 + 追问 + 订正补拍复查 ════════ */
           <>
-            {/* 顶部状态卡片 */}
-            <div style={{ background: stMeta.bg, border: "1.5px solid " + stMeta.border, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ background: stMeta.color, color: "#fff", borderRadius: 14, padding: "3px 10px", fontSize: 12.5, fontWeight: 700 }}>
-                    {stMeta.icon} {stMeta.text}
-                  </span>
-                  <span style={{ fontSize: 13.5, fontWeight: 700, color: "#2a2218" }}>
-                    {currentQ.page}【{currentQ.label}】{currentQ.shortTitle}
-                  </span>
+            {/* 顶部逐题状态总览卡 */}
+            <div style={{ background: overallMeta.bg, border: "1.5px solid " + overallMeta.border, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: "#2a2218" }}>
+                  本次批改（共 {sessionItems.length} 题）
                 </div>
                 <button
                   type="button"
-                  onClick={() => resetForNextQuestion()}
+                  onClick={() => resetForNext()}
                   style={{ background: "#fff", border: "1px solid #cbb994", borderRadius: 8, padding: "4px 10px", fontSize: 12, color: "#5a4a30", cursor: "pointer", fontFamily: "inherit" }}
                 >
-                  换一题
+                  换其他题
                 </button>
               </div>
-              {errorTag && (
-                <div style={{ marginTop: 6, fontSize: 12.5, color: stMeta.color }}>
-                  核对要点：{errorTag}
-                </div>
-              )}
-              <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 12, fontSize: 12, color: "#7a684a" }}>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {sessionItems.map((it) => {
+                  const m = STATUS_META[it.status] || STATUS_META.needs_fix;
+                  return (
+                    <div
+                      key={it.questionId}
+                      style={{
+                        background: "#fff",
+                        border: "1px solid " + m.border,
+                        borderRadius: 9,
+                        padding: "7px 10px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ background: m.color, color: "#fff", borderRadius: 12, padding: "2px 8px", fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap" }}>
+                        {m.icon} {m.text}
+                      </span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "#2a2218" }}>
+                        {it.questionPage}【{it.questionLabel}】
+                      </span>
+                      {it.errorTag && (
+                        <span style={{ fontSize: 12, color: m.color }}>
+                          {it.errorTag}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ marginTop: 9, display: "flex", alignItems: "center", gap: 12, fontSize: 12, color: "#7a684a" }}>
                 <button
                   type="button"
                   onClick={() => setPhotoExpanded((v) => !v)}
@@ -657,7 +789,7 @@ export default function QuadHwStudent() {
                           : m.kind === "regrade"
                           ? "🔍 订正复查反馈"
                           : idx === 0
-                          ? "✍️ 批改反馈"
+                          ? "✍️ 逐题批改反馈"
                           : "💬 彭老师 AI 助教"}
                       </div>
                     )}
@@ -687,18 +819,18 @@ export default function QuadHwStudent() {
               </div>
             )}
 
-            {/* 通过后直接给一个明显的「做下一题」引导 */}
-            {(status === "pass_first" || status === "pass_fixed") && nextQuestion && (
+            {/* 全部过关后直接引导做下一组 */}
+            {allSessionPassed && nextTodoIds.length > 0 && (
               <div style={{ background: "#eef8f0", border: "1px solid #9ad0a4", borderRadius: 12, padding: "11px 14px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <div style={{ fontSize: 13, color: "#215c2f" }}>
-                  这道题已经过关！有疑问还可以继续追问，也可以直接做下一题。
+                  本次提交的题目已全部过关！有疑问还能继续追问，也可以去交下一组。
                 </div>
                 <button
                   type="button"
-                  onClick={() => resetForNextQuestion(nextQuestion.id)}
+                  onClick={() => resetForNext(nextTodoIds)}
                   style={{ background: "#267a3b", color: "#fff", border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
                 >
-                  去交 {nextQuestion.page}【{nextQuestion.label}】›
+                  去做下一组 ›
                 </button>
               </div>
             )}
@@ -726,7 +858,7 @@ export default function QuadHwStudent() {
                 {pendingRevImg && (
                   <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#faf6ee", borderRadius: 9, padding: "6px 8px", marginBottom: 8 }}>
                     <img src={pendingRevImg.preview} alt="待发送订正图" style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 6, border: "1px solid #d8c8a0" }} />
-                    <div style={{ flex: 1, fontSize: 12, color: "#5a4a30" }}>已选订正照片，点击右侧「发送」即可复查</div>
+                    <div style={{ flex: 1, fontSize: 12, color: "#5a4a30" }}>已选订正照片（只拍错题即可），点右侧「发送」复查</div>
                     <button
                       type="button"
                       onClick={() => setPendingRevImg(null)}
@@ -790,7 +922,7 @@ export default function QuadHwStudent() {
                         handleSend();
                       }
                     }}
-                    placeholder={pendingRevImg ? "可补充说明（直接点发送也能复查）" : "打字追问你的疑问，或说出你的思路…"}
+                    placeholder={pendingRevImg ? "可补充说明（直接点发送也能复查）" : "打字追问你的疑问（如：作业2 第2问怎么算）…"}
                     style={{ flex: 1, background: "#faf6ee", border: "1px solid #dfd2b8", borderRadius: 9, padding: "10px 12px", fontSize: 14, outline: "none", fontFamily: "inherit" }}
                   />
                   <button
@@ -830,7 +962,7 @@ export default function QuadHwStudent() {
                   </button>
                 ) : (
                   <div style={{ background: "#fff8ea", border: "1px solid #e0be70", borderRadius: 11, padding: "11px 14px", fontSize: 12.5, color: "#6d4f1a" }}>
-                    <div style={{ marginBottom: 8 }}>建议先追问 1～2 轮再看答案。点击查看后，后台会同步告知彭老师这道题你看过解答，确认查看吗？</div>
+                    <div style={{ marginBottom: 8 }}>建议先追问 1～2 轮再看答案。点击查看后，后台会同步告知彭老师你看过解答，确认查看吗？</div>
                     <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
                       <button
                         type="button"

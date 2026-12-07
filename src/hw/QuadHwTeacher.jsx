@@ -139,7 +139,7 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
     }
   };
 
-  // 聚合：每个学生 × 每道题（按最新一次提交为准，同时统计历史提交数）
+  // 聚合：每个学生 × 每道题（自动把一次交多题的记录按单题拆开铺进 10 题矩阵；兼容旧单题格式）
   const { students, stats, rankings } = useMemo(() => {
     const byStudent = new Map();
     // list 按 updatedAt 降序，所以最先遇到的即最新
@@ -150,10 +150,39 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
       }
       const st = byStudent.get(name);
       if ((item.updatedAt || 0) > st.latestTs) st.latestTs = item.updatedAt || 0;
-      const qid = item.questionId;
-      st.attempts[qid] = (st.attempts[qid] || 0) + 1;
-      if (!st.cells[qid]) {
-        st.cells[qid] = item;
+
+      const subItems =
+        Array.isArray(item.items) && item.items.length > 0
+          ? item.items
+          : item.questionId
+          ? [
+              {
+                questionId: item.questionId,
+                questionLabel: item.questionLabel,
+                questionPage: item.questionPage,
+                questionDay: item.questionDay,
+                status: item.status,
+                errorTag: item.errorTag,
+                initialErrorTag: item.initialErrorTag,
+              },
+            ]
+          : [];
+
+      for (const sub of subItems) {
+        const qid = sub.questionId;
+        if (!qid) continue;
+        st.attempts[qid] = (st.attempts[qid] || 0) + 1;
+        if (!st.cells[qid]) {
+          st.cells[qid] = {
+            ...item,
+            questionId: qid,
+            questionLabel: sub.questionLabel || item.questionLabel,
+            questionPage: sub.questionPage || item.questionPage,
+            status: sub.status || item.status,
+            errorTag: sub.errorTag || "",
+            initialErrorTag: sub.initialErrorTag || sub.errorTag || "",
+          };
+        }
       }
     }
 
@@ -585,10 +614,34 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
 
             {detail && (
               <>
-                <div style={{ fontSize: 12, color: "#7a6a4a", marginBottom: 12 }}>
-                  提交时间：{fmtTime(detail.createdAt)} · 最新更新：{fmtTime(detail.updatedAt)} · 初次卡点：{detail.initialErrorTag} · 当前卡点：{detail.errorTag}
+                <div style={{ fontSize: 12, color: "#7a6a4a", marginBottom: 10 }}>
+                  提交时间：{fmtTime(detail.createdAt)} · 最新更新：{fmtTime(detail.updatedAt)}
                   {detail.revealedAnswer ? " · 【已查看完整规范解答】" : ""}
                 </div>
+
+                {Array.isArray(detail.items) && detail.items.length > 0 && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+                    {detail.items.map((it) => {
+                      const stObj = CELL_STYLE[it.status] || CELL_STYLE.needs_fix;
+                      return (
+                        <span
+                          key={it.questionId}
+                          style={{
+                            background: stObj.bg,
+                            color: stObj.color,
+                            border: `1px solid ${stObj.border}`,
+                            borderRadius: 10,
+                            padding: "3px 9px",
+                            fontSize: 12,
+                            fontWeight: 600,
+                          }}
+                        >
+                          {stObj.text} {it.questionPage}【{it.questionLabel}】{it.errorTag ? `· ${it.errorTag}` : ""}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* 初拍原图 */}
                 {Array.isArray(detail.initialImages) && detail.initialImages.length > 0 && (
