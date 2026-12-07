@@ -8,6 +8,8 @@ import ExamBuilder from "./exam/ExamBuilder.jsx";
 import ExamParent from "./exam/ExamParent.jsx";
 import SheetInbox from "./exam/SheetInbox.jsx";
 import PaperDocx from "./exam/PaperDocx.jsx";
+import QuadHwStudent from "./hw/QuadHwStudent.jsx";
+import QuadHwTeacher from "./hw/QuadHwTeacher.jsx";
 
 // 全局样式注入
 const GlobalStyle = () => {
@@ -673,11 +675,19 @@ function TeacherView({ onLogout, password }) {
 //  主入口 - 路由控制
 // ══════════════════════════════════════════════════
 export default function App() {
-  // 读取 URL 参数：?page=exam 直达答题卡上传，?page=tutor 直达拍照讲题，其余默认「计算题查错」
+  // 读取 URL 参数：?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher 为独立试跑作业链接
   const initPageParam = new URLSearchParams(location.search).get("page");
   const [page, setPage] = useState(
-    initPageParam === "exam" ? "exam" : initPageParam === "tutor" ? "tutor" : "tool"
-  ); // home | tool | tutor | login | teacher | exam
+    initPageParam === "exam"
+      ? "exam"
+      : initPageParam === "tutor"
+      ? "tutor"
+      : initPageParam === "quad-hw"
+      ? "quad-hw"
+      : initPageParam === "quad-hw-teacher"
+      ? "quad-hw-teacher"
+      : "tool"
+  ); // home | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
@@ -727,6 +737,21 @@ export default function App() {
     <>
       <GlobalStyle />
       <ExamParent onBack={() => setPage("tool")} />
+    </>
+  );
+
+  // 独立试跑链接：二次函数实际应用 5 天巩固作业（主站零入口、不挂悬浮按钮）
+  if (page === "quad-hw") return (
+    <>
+      <GlobalStyle />
+      <QuadHwStudent />
+    </>
+  );
+
+  if (page === "quad-hw-teacher") return (
+    <>
+      <GlobalStyle />
+      <QuadHwTeacher initialPassword={teacherPassword} />
     </>
   );
 

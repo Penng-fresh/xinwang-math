@@ -1,0 +1,859 @@
+import { useState, useRef, useEffect } from "react";
+import { MathBlock } from "../components/MathText.jsx";
+import {
+  QUAD_HW_PACK_ID,
+  QUAD_HW_DAYS,
+  QUAD_HW_QUESTIONS,
+  SKIP_REMINDER_LIST,
+} from "./quadHwCatalog.js";
+
+const NAME_STORAGE_KEY = "xw_quad_hw_student_name";
+const PROGRESS_STORAGE_KEY = "xw_quad_hw_progress_v1";
+
+function loadLocalProgress() {
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalProgress(map) {
+  try {
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+// 压缩手写应用题照片：长边 1300px，保证公式小字与坐标轴清晰，同时控制传输体积
+function compressHwImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("图片解析失败"));
+      img.onload = () => {
+        const MAX = 1300;
+        let w = img.width;
+        let h = img.height;
+        if (w > MAX || h > MAX) {
+          if (w > h) {
+            h = Math.round((h * MAX) / w);
+            w = MAX;
+          } else {
+            w = Math.round((w * MAX) / h);
+            h = MAX;
+          }
+        }
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        cv.getContext("2d").drawImage(img, 0, 0, w, h);
+        cv.toBlob(
+          (blob) => {
+            if (!blob) return reject(new Error("图片压缩失败"));
+            const r2 = new FileReader();
+            r2.onload = (e2) => {
+              const full = e2.target.result;
+              resolve({ data: full.split(",")[1], mediaType: "image/jpeg", preview: full });
+            };
+            r2.onerror = () => reject(new Error("读取失败"));
+            r2.readAsDataURL(blob);
+          },
+          "image/jpeg",
+          0.8
+        );
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const STATUS_META = {
+  pass_first: { text: "一次通过", bg: "#e6f5ea", border: "#7bc48a", color: "#226b34", icon: "✓" },
+  pass_fixed: { text: "订正通过", bg: "#e5f1fc", border: "#7cb0e6", color: "#1d568f", icon: "✓" },
+  needs_fix: { text: "有错待订正", bg: "#fdeee8", border: "#e89878", color: "#a83818", icon: "✗" },
+  blank: { text: "尚未动笔", bg: "#f4efe4", border: "#cbb994", color: "#7a5e28", icon: "✎" },
+};
+
+const QUICK_ASK = [
+  "没看懂错在哪，能再讲直白一点吗？",
+  "我是换了坐标系/解法算的，帮我重核一下",
+  "第(2)问不太会列式，再给一点提示",
+];
+
+export default function QuadHwStudent() {
+  const [studentName, setStudentName] = useState("");
+  const [selectedQId, setSelectedQId] = useState(QUAD_HW_QUESTIONS[0].id);
+  const [progress, setProgress] = useState({});
+  const [showSkipList, setShowSkipList] = useState(false);
+
+  // 上传前照片（最多 2 张）
+  const [images, setImages] = useState([]);
+  const [note, setNote] = useState("");
+
+  // 进行中的批改与追问会话
+  const [sessionId, setSessionId] = useState("");
+  const [sessionToken, setSessionToken] = useState("");
+  const [status, setStatus] = useState("");
+  const [errorTag, setErrorTag] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [remainingTurns, setRemainingTurns] = useState(8);
+  const [remainingPhotos, setRemainingPhotos] = useState(4);
+  const [revealedAnswer, setRevealedAnswer] = useState(false);
+
+  // 订正补拍暂存
+  const [pendingRevImg, setPendingRevImg] = useState(null);
+
+  // 交互状态
+  const [loading, setLoading] = useState(false);
+  const [loadingSec, setLoadingSec] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [revealing, setRevealing] = useState(false);
+  const [confirmReveal, setConfirmReveal] = useState(false);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [photoExpanded, setPhotoExpanded] = useState(false);
+
+  const fileRef = useRef(null);
+  const camRef = useRef(null);
+  const revFileRef = useRef(null);
+  const revCamRef = useRef(null);
+  const chatEndRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      const savedName = localStorage.getItem(NAME_STORAGE_KEY) || "";
+      if (savedName) setStudentName(savedName);
+    } catch (_) {}
+    setProgress(loadLocalProgress());
+  }, []);
+
+  useEffect(() => {
+    if (messages.length > 0 && chatEndRef.current) {
+      chatEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [messages.length, sending, revealing]);
+
+  const currentQ = QUAD_HW_QUESTIONS.find((q) => q.id === selectedQId) || QUAD_HW_QUESTIONS[0];
+  const passedCount = QUAD_HW_QUESTIONS.filter((q) => {
+    const st = progress[q.id];
+    return st === "pass_first" || st === "pass_fixed";
+  }).length;
+
+  const updateLocalQStatus = (qId, nextStatus) => {
+    setProgress((prev) => {
+      // 如果本地已经是「一次通过」，不降级覆盖
+      const old = prev[qId];
+      const merged =
+        old === "pass_first" && nextStatus !== "pass_first"
+          ? old
+          : nextStatus;
+      const next = { ...prev, [qId]: merged };
+      saveLocalProgress(next);
+      return next;
+    });
+  };
+
+  const handleAddFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter((f) => f && f.type.startsWith("image/"));
+    if (files.length === 0) {
+      setError("请选择图片文件");
+      return;
+    }
+    const slots = Math.max(0, 2 - images.length);
+    if (slots === 0) {
+      setError("单道题最多拍 2 张照片，如需更换请先点右上角 × 删除");
+      return;
+    }
+    setError("正在压缩照片...");
+    try {
+      const added = [];
+      for (const f of files.slice(0, slots)) {
+        const c = await compressHwImage(f);
+        added.push(c);
+      }
+      setImages((prev) => [...prev, ...added].slice(0, 2));
+      setError("");
+    } catch (e) {
+      setError("图片处理失败：" + e.message);
+    }
+  };
+
+  const handlePickRevisionPhoto = async (file) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (remainingPhotos <= 0) {
+      setError("这道题补拍次数已用完，可以直接打字追问或查看规范解答。");
+      return;
+    }
+    setError("正在压缩订正照片...");
+    try {
+      const c = await compressHwImage(file);
+      setPendingRevImg(c);
+      setError("");
+    } catch (e) {
+      setError("图片处理失败：" + e.message);
+    }
+  };
+
+  const handleStart = async () => {
+    const cleanName = studentName.trim();
+    if (!cleanName) {
+      setError("请先填写你的姓名，方便彭老师课前统计作业情况");
+      return;
+    }
+    if (images.length === 0) {
+      setError("请先拍下这道题的手写解题过程");
+      return;
+    }
+    try {
+      localStorage.setItem(NAME_STORAGE_KEY, cleanName);
+    } catch (_) {}
+
+    setError("");
+    setLoading(true);
+    setLoadingSec(0);
+    const timer = setInterval(() => setLoadingSec((s) => s + 1), 1000);
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "hw_start",
+          packId: QUAD_HW_PACK_ID,
+          questionId: currentQ.id,
+          studentName: cleanName,
+          images: images.map((im) => ({ data: im.data, mediaType: im.mediaType })),
+          note: note.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "批改服务出错：" + res.statusText);
+      }
+      setSessionId(data.sessionId);
+      setSessionToken(data.sessionToken);
+      setStatus(data.status || "needs_fix");
+      setErrorTag(data.errorTag || "");
+      setMessages(Array.isArray(data.messages) ? data.messages : []);
+      setRemainingTurns(typeof data.remainingTurns === "number" ? data.remainingTurns : 8);
+      setRemainingPhotos(typeof data.remainingPhotos === "number" ? data.remainingPhotos : 4);
+      setRevealedAnswer(Boolean(data.revealedAnswer));
+      setPhotoExpanded(false);
+      updateLocalQStatus(currentQ.id, data.status || "needs_fix");
+    } catch (e) {
+      const isNet = /Load failed|Failed to fetch|NetworkError/i.test(e.message || "");
+      setError(isNet ? "网络波动导致提交中断，请重试一次。" : e.message);
+    } finally {
+      clearInterval(timer);
+      setLoading(false);
+    }
+  };
+
+  const handleSend = async (customText) => {
+    const text = String(customText !== undefined ? customText : input).trim();
+    const revImg = customText !== undefined ? null : pendingRevImg;
+    if ((!text && !revImg) || sending || revealing || !sessionId) return;
+    if (remainingTurns <= 0) {
+      setError("这道题已达到追问上限，可点下方查看完整解答或留到课上问彭老师。");
+      return;
+    }
+
+    setError("");
+    setConfirmReveal(false);
+    setSending(true);
+    if (customText === undefined) {
+      setInput("");
+      setPendingRevImg(null);
+    }
+
+    const optimistic = {
+      role: "user",
+      text: text || "【补拍了订正过程，请帮我复查】",
+      image: revImg ? revImg.preview : undefined,
+      kind: revImg ? "revision" : "followup",
+      ts: Date.now(),
+      pending: true,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "hw_chat",
+          packId: QUAD_HW_PACK_ID,
+          sessionId,
+          sessionToken,
+          message: text,
+          image: revImg ? { data: revImg.data, mediaType: revImg.mediaType } : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "回复失败：" + res.statusText);
+      }
+      if (Array.isArray(data.messages)) {
+        setMessages(data.messages);
+      }
+      if (data.status) {
+        setStatus(data.status);
+        updateLocalQStatus(currentQ.id, data.status);
+      }
+      if (data.errorTag) setErrorTag(data.errorTag);
+      if (typeof data.remainingTurns === "number") setRemainingTurns(data.remainingTurns);
+      if (typeof data.remainingPhotos === "number") setRemainingPhotos(data.remainingPhotos);
+    } catch (e) {
+      setMessages((prev) => prev.filter((m) => !m.pending));
+      if (customText === undefined) {
+        setInput(text);
+        if (revImg) setPendingRevImg(revImg);
+      }
+      setError(e.message || "发送失败，请重试");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleReveal = async () => {
+    if (!sessionId || revealing || sending) return;
+    setError("");
+    setConfirmReveal(false);
+    setRevealing(true);
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "hw_reveal",
+          packId: QUAD_HW_PACK_ID,
+          sessionId,
+          sessionToken,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "获取完整解答失败：" + res.statusText);
+      }
+      if (Array.isArray(data.messages)) setMessages(data.messages);
+      setRevealedAnswer(true);
+    } catch (e) {
+      setError(e.message || "获取完整解答失败，请重试");
+    } finally {
+      setRevealing(false);
+    }
+  };
+
+  const resetForNextQuestion = (nextQId) => {
+    setImages([]);
+    setNote("");
+    setSessionId("");
+    setSessionToken("");
+    setStatus("");
+    setErrorTag("");
+    setMessages([]);
+    setRemainingTurns(8);
+    setRemainingPhotos(4);
+    setRevealedAnswer(false);
+    setConfirmReveal(false);
+    setPendingRevImg(null);
+    setInput("");
+    setError("");
+    setPhotoExpanded(false);
+    if (nextQId) setSelectedQId(nextQId);
+  };
+
+  const nextIdx = QUAD_HW_QUESTIONS.findIndex((q) => q.id === currentQ.id) + 1;
+  const nextQuestion = nextIdx < QUAD_HW_QUESTIONS.length ? QUAD_HW_QUESTIONS[nextIdx] : null;
+  const stMeta = STATUS_META[status] || STATUS_META.needs_fix;
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "'Noto Sans SC','PingFang SC',sans-serif", paddingBottom: 32 }}>
+      {/* 顶部栏 */}
+      <div style={{ background: "#2a2218", padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div>
+          <div style={{ fontSize: 10, letterSpacing: 2.5, color: "#a89470", marginBottom: 2 }}>信望数理 · 彭老师</div>
+          <div style={{ fontSize: 17, fontWeight: 700, color: "#f5ebd6" }}>二次函数应用题 · 作业自查</div>
+        </div>
+        <div style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(240,232,208,0.22)", borderRadius: 16, padding: "5px 11px", fontSize: 12, color: "#f0d898", whiteSpace: "nowrap" }}>
+          已过 {passedCount} / {QUAD_HW_QUESTIONS.length} 题
+        </div>
+      </div>
+
+      <div style={{ padding: "14px 14px 20px", maxWidth: 680, margin: "0 auto" }}>
+        {/* ════════ 阶段 1：选题 + 拍照交作业 ════════ */}
+        {!sessionId ? (
+          <>
+            {/* 使用说明 */}
+            <div style={{ background: "#fdf4df", border: "1px solid #e6c77a", borderRadius: 12, padding: "11px 14px", marginBottom: 14, fontSize: 12.5, color: "#6d4f1a", lineHeight: 1.75 }}>
+              <div><strong>每天做 2 道，写完拍照自查：</strong>先在讲义上认真写出过程，再点下面对应题号拍照上传。AI 会指出哪一步错了，你可以随时追问，改完后直接补拍复查。</div>
+              <button
+                type="button"
+                onClick={() => setShowSkipList((v) => !v)}
+                style={{ marginTop: 6, background: "transparent", border: "none", padding: 0, color: "#a86b08", fontSize: 12, fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}
+              >
+                {showSkipList ? "收起「本周先不做的题」▲" : "查看「本周先不做的 10 道难题」清单 ▼"}
+              </button>
+              {showSkipList && (
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px dashed #dec078", fontSize: 12, color: "#7a5c24", lineHeight: 1.7 }}>
+                  以下题目难度较大或留到课上讲，<strong>本周先跳过不用做</strong>：
+                  <div style={{ marginTop: 4 }}>{SKIP_REMINDER_LIST.join("；")}。</div>
+                </div>
+              )}
+            </div>
+
+            {/* 姓名输入 */}
+            <div style={{ background: "#fff", border: "1px solid #e2d5bc", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
+              <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#4a3a20", marginBottom: 6 }}>
+                1. 学生姓名 <span style={{ color: "#c04020", fontWeight: 400 }}>（必填，本机会自动记住）</span>
+              </label>
+              <input
+                type="text"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                placeholder="请输入你的真实姓名，如：张明"
+                maxLength={20}
+                style={{ width: "100%", background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 9, padding: "10px 12px", fontSize: 15, outline: "none", fontFamily: "inherit", color: "#2a2218" }}
+              />
+            </div>
+
+            {/* 按 5 天选题号 */}
+            <div style={{ background: "#fff", border: "1px solid #e2d5bc", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: "#4a3a20", marginBottom: 10 }}>
+                2. 选择本次要批改的题号 <span style={{ color: "#8a7a5a", fontWeight: 400 }}>（一次提交 1 道题）</span>
+              </div>
+              {QUAD_HW_DAYS.map((d) => {
+                const dayQs = QUAD_HW_QUESTIONS.filter((q) => q.day === d.day);
+                return (
+                  <div key={d.day} style={{ marginBottom: 10 }}>
+                    <div style={{ fontSize: 11.5, color: "#8a7550", marginBottom: 5, fontWeight: 600 }}>{d.title}</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      {dayQs.map((q) => {
+                        const active = q.id === selectedQId;
+                        const st = progress[q.id];
+                        const isPass = st === "pass_first" || st === "pass_fixed";
+                        const isFix = st === "needs_fix";
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedQId(q.id);
+                              setError("");
+                            }}
+                            style={{
+                              textAlign: "left",
+                              padding: "9px 10px",
+                              borderRadius: 10,
+                              cursor: "pointer",
+                              fontFamily: "inherit",
+                              border: active ? "2px solid #2a2218" : "1px solid " + (isPass ? "#9bd2a6" : "#dfd2b8"),
+                              background: active ? "#2a2218" : isPass ? "#f2fbf4" : "#faf6ee",
+                              color: active ? "#f5ebd6" : "#2a2218",
+                              transition: "all 0.15s",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                              <span style={{ fontSize: 13, fontWeight: 700 }}>
+                                {q.page} 【{q.label}】
+                              </span>
+                              {isPass && (
+                                <span style={{ fontSize: 11, fontWeight: 700, color: active ? "#9be8a8" : "#267a3b" }}>✓ 已过</span>
+                              )}
+                              {!isPass && isFix && (
+                                <span style={{ fontSize: 11, fontWeight: 600, color: active ? "#ffba8a" : "#c04820" }}>待改</span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: 11.5, marginTop: 3, color: active ? "#d6c4a0" : "#78684e", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {q.shortTitle}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 拍照上传手写过程 */}
+            <div style={{ background: "#fff", border: "1px solid #e2d5bc", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: "#4a3a20", marginBottom: 4 }}>
+                3. 拍下 <span style={{ color: "#b86b08" }}>{currentQ.page}【{currentQ.label}】{currentQ.shortTitle}</span> 的解题过程
+              </div>
+              <div style={{ fontSize: 11.5, color: "#8a7a5a", marginBottom: 10 }}>
+                请把这一道题的图形和完整过程拍正、拍清晰（若写得长可拍 2 张，不要把别的题拍进来）
+              </div>
+
+              {images.length > 0 && (
+                <div style={{ display: "grid", gridTemplateColumns: images.length > 1 ? "1fr 1fr" : "1fr", gap: 10, marginBottom: 12 }}>
+                  {images.map((im, idx) => (
+                    <div key={idx} style={{ position: "relative", borderRadius: 10, overflow: "hidden", border: "1px solid #d8c8a0", background: "#faf6ee" }}>
+                      <img src={im.preview} alt={`作业照片${idx + 1}`} style={{ width: "100%", maxHeight: 240, objectFit: "contain", display: "block" }} />
+                      <button
+                        type="button"
+                        onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                        style={{ position: "absolute", top: 6, right: 6, width: 26, height: 26, borderRadius: "50%", border: "none", background: "rgba(42,34,24,0.78)", color: "#fff", fontSize: 14, cursor: "pointer" }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {images.length < 2 && (
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => camRef.current && camRef.current.click()}
+                    style={{ flex: 1, minWidth: 130, background: "#2a2218", color: "#f5ebd6", border: "none", borderRadius: 10, padding: "11px 14px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    📷 {images.length === 0 ? "直接拍照" : "补拍第 2 张"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current && fileRef.current.click()}
+                    style={{ flex: 1, minWidth: 130, background: "#faf6ee", color: "#4a3a20", border: "1px solid #cbb994", borderRadius: 10, padding: "11px 14px", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    📁 从相册选图
+                  </button>
+                </div>
+              )}
+
+              <input
+                ref={camRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  handleAddFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  handleAddFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="选填补充，如：第(2)问不确定是不是这样算"
+                maxLength={200}
+                style={{ width: "100%", background: "#faf6ee", border: "1px solid #dfd2b8", borderRadius: 8, padding: "9px 11px", fontSize: 13, outline: "none", fontFamily: "inherit", color: "#2a2218" }}
+              />
+            </div>
+
+            {error && (
+              <div style={{ background: "#fde8e8", border: "1px solid #f0a0a0", borderRadius: 10, padding: "10px 14px", color: "#a03030", fontSize: 13, marginBottom: 12 }}>
+                ⚠ {error}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={loading}
+              style={{
+                width: "100%",
+                background: loading ? "#8a7a5a" : "#b86b08",
+                color: "#fff",
+                border: "none",
+                borderRadius: 12,
+                padding: "14px 18px",
+                fontSize: 16,
+                fontWeight: 700,
+                cursor: loading ? "default" : "pointer",
+                fontFamily: "inherit",
+                boxShadow: "0 3px 12px rgba(184,107,8,0.22)",
+              }}
+            >
+              {loading ? `正在仔细批改你的过程…（已用 ${loadingSec} 秒）` : `提交批改 ${currentQ.page}【${currentQ.label}】`}
+            </button>
+          </>
+        ) : (
+          /* ════════ 阶段 2：批改结果 + 多轮追问 + 订正补拍复查 ════════ */
+          <>
+            {/* 顶部状态卡片 */}
+            <div style={{ background: stMeta.bg, border: "1.5px solid " + stMeta.border, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ background: stMeta.color, color: "#fff", borderRadius: 14, padding: "3px 10px", fontSize: 12.5, fontWeight: 700 }}>
+                    {stMeta.icon} {stMeta.text}
+                  </span>
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: "#2a2218" }}>
+                    {currentQ.page}【{currentQ.label}】{currentQ.shortTitle}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => resetForNextQuestion()}
+                  style={{ background: "#fff", border: "1px solid #cbb994", borderRadius: 8, padding: "4px 10px", fontSize: 12, color: "#5a4a30", cursor: "pointer", fontFamily: "inherit" }}
+                >
+                  换一题
+                </button>
+              </div>
+              {errorTag && (
+                <div style={{ marginTop: 6, fontSize: 12.5, color: stMeta.color }}>
+                  核对要点：{errorTag}
+                </div>
+              )}
+              <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 12, fontSize: 12, color: "#7a684a" }}>
+                <button
+                  type="button"
+                  onClick={() => setPhotoExpanded((v) => !v)}
+                  style={{ background: "transparent", border: "none", padding: 0, color: "#7a5a20", cursor: "pointer", textDecoration: "underline", fontSize: 12 }}
+                >
+                  {photoExpanded ? "收起我提交的照片 ▲" : `查看我提交的原图（${images.length}张）▼`}
+                </button>
+                <span>剩余追问/复查：{remainingTurns} 轮</span>
+              </div>
+              {photoExpanded && (
+                <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: images.length > 1 ? "1fr 1fr" : "1fr", gap: 8 }}>
+                  {images.map((im, i) => (
+                    <img key={i} src={im.preview} alt="提交照片" style={{ width: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 8, background: "#fff", border: "1px solid #ddd0b6" }} />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 对话批改流 */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 14 }}>
+              {messages.map((m, idx) => {
+                const isUser = m.role === "user";
+                const isSolution = m.kind === "solution";
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      alignSelf: isUser ? "flex-end" : "flex-start",
+                      maxWidth: isUser ? "86%" : "96%",
+                      background: isUser ? "#2a2218" : isSolution ? "#fffbf0" : "#fff",
+                      color: isUser ? "#f5ebd6" : "#221c14",
+                      border: isUser ? "none" : isSolution ? "1.5px solid #d9a036" : "1px solid #e2d5bc",
+                      borderRadius: 13,
+                      padding: "11px 14px",
+                      fontSize: 14,
+                      boxShadow: "0 1px 4px rgba(42,34,24,0.05)",
+                    }}
+                  >
+                    {!isUser && (
+                      <div style={{ fontSize: 11, fontWeight: 700, color: isSolution ? "#b06a00" : "#8a7550", marginBottom: 5 }}>
+                        {isSolution
+                          ? "📘 完整规范解答（一步一行）"
+                          : m.kind === "regrade"
+                          ? "🔍 订正复查反馈"
+                          : idx === 0
+                          ? "✍️ 批改反馈"
+                          : "💬 彭老师 AI 助教"}
+                      </div>
+                    )}
+                    {m.image && (
+                      <img
+                        src={m.image}
+                        alt="订正照片"
+                        style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, marginBottom: 6, display: "block", border: "1px solid rgba(255,255,255,0.2)" }}
+                      />
+                    )}
+                    <MathBlock>{m.text}</MathBlock>
+                  </div>
+                );
+              })}
+
+              {(sending || revealing) && (
+                <div style={{ alignSelf: "flex-start", background: "#fff", border: "1px solid #e2d5bc", borderRadius: 12, padding: "10px 14px", fontSize: 13, color: "#8a7550" }}>
+                  {revealing ? "正在整理一步一行规范解答…" : "正在仔细看你的追问/订正过程…"}
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            {error && (
+              <div style={{ background: "#fde8e8", border: "1px solid #f0a0a0", borderRadius: 10, padding: "9px 13px", color: "#a03030", fontSize: 12.5, marginBottom: 10 }}>
+                ⚠ {error}
+              </div>
+            )}
+
+            {/* 通过后直接给一个明显的「做下一题」引导 */}
+            {(status === "pass_first" || status === "pass_fixed") && nextQuestion && (
+              <div style={{ background: "#eef8f0", border: "1px solid #9ad0a4", borderRadius: 12, padding: "11px 14px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ fontSize: 13, color: "#215c2f" }}>
+                  这道题已经过关！有疑问还可以继续追问，也可以直接做下一题。
+                </div>
+                <button
+                  type="button"
+                  onClick={() => resetForNextQuestion(nextQuestion.id)}
+                  style={{ background: "#267a3b", color: "#fff", border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                >
+                  去交 {nextQuestion.page}【{nextQuestion.label}】›
+                </button>
+              </div>
+            )}
+
+            {/* 快捷追问 */}
+            {remainingTurns > 0 && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                {QUICK_ASK.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={sending || revealing}
+                    onClick={() => handleSend(q)}
+                    style={{ background: "#fff", border: "1px solid #d6c5a3", borderRadius: 16, padding: "6px 11px", fontSize: 12, color: "#5a4626", cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 底部追问 + 补拍订正复查输入区 */}
+            {remainingTurns > 0 && (
+              <div style={{ background: "#fff", border: "1.5px solid #d6c5a3", borderRadius: 14, padding: 10, marginBottom: 12 }}>
+                {pendingRevImg && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#faf6ee", borderRadius: 9, padding: "6px 8px", marginBottom: 8 }}>
+                    <img src={pendingRevImg.preview} alt="待发送订正图" style={{ width: 52, height: 52, objectFit: "cover", borderRadius: 6, border: "1px solid #d8c8a0" }} />
+                    <div style={{ flex: 1, fontSize: 12, color: "#5a4a30" }}>已选订正照片，点击右侧「发送」即可复查</div>
+                    <button
+                      type="button"
+                      onClick={() => setPendingRevImg(null)}
+                      style={{ background: "#eee2cc", border: "none", borderRadius: 6, padding: "4px 8px", fontSize: 12, color: "#6a5a3a", cursor: "pointer" }}
+                    >
+                      取消
+                    </button>
+                  </div>
+                )}
+
+                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    disabled={sending || revealing || remainingPhotos <= 0}
+                    onClick={() => revCamRef.current && revCamRef.current.click()}
+                    style={{ background: "#fdf3dc", border: "1px solid #e0be70", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 600, color: "#7a5210", cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    📷 拍订正复查
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sending || revealing || remainingPhotos <= 0}
+                    onClick={() => revFileRef.current && revFileRef.current.click()}
+                    style={{ background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#6a5a3a", cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    相册选订正图
+                  </button>
+                  <span style={{ fontSize: 11, color: "#9a8a6a", marginLeft: "auto" }}>可补拍 {remainingPhotos} 次</span>
+                </div>
+
+                <input
+                  ref={revCamRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) handlePickRevisionPhoto(e.target.files[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <input
+                  ref={revFileRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) handlePickRevisionPhoto(e.target.files[0]);
+                    e.target.value = "";
+                  }}
+                />
+
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                    placeholder={pendingRevImg ? "可补充说明（直接点发送也能复查）" : "打字追问你的疑问，或说出你的思路…"}
+                    style={{ flex: 1, background: "#faf6ee", border: "1px solid #dfd2b8", borderRadius: 9, padding: "10px 12px", fontSize: 14, outline: "none", fontFamily: "inherit" }}
+                  />
+                  <button
+                    type="button"
+                    disabled={sending || revealing || (!input.trim() && !pendingRevImg)}
+                    onClick={() => handleSend()}
+                    style={{
+                      background: !input.trim() && !pendingRevImg ? "#c8b898" : "#2a2218",
+                      color: "#f5ebd6",
+                      border: "none",
+                      borderRadius: 9,
+                      padding: "0 18px",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      cursor: !input.trim() && !pendingRevImg ? "default" : "pointer",
+                      fontFamily: "inherit",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    发送
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 兜底查看完整规范解答 */}
+            {!revealedAnswer && (
+              <div style={{ textAlign: "center", marginTop: 8 }}>
+                {!confirmReveal ? (
+                  <button
+                    type="button"
+                    disabled={revealing || sending}
+                    onClick={() => setConfirmReveal(true)}
+                    style={{ background: "transparent", border: "1px dashed #c8b080", borderRadius: 9, padding: "8px 16px", fontSize: 12.5, color: "#8a6d38", cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    实在想不出，查看完整规范解答
+                  </button>
+                ) : (
+                  <div style={{ background: "#fff8ea", border: "1px solid #e0be70", borderRadius: 11, padding: "11px 14px", fontSize: 12.5, color: "#6d4f1a" }}>
+                    <div style={{ marginBottom: 8 }}>建议先追问 1～2 轮再看答案。点击查看后，后台会同步告知彭老师这道题你看过解答，确认查看吗？</div>
+                    <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
+                      <button
+                        type="button"
+                        onClick={handleReveal}
+                        style={{ background: "#b86b08", color: "#fff", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
+                      >
+                        确认查看完整解答
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReveal(false)}
+                        style={{ background: "#fff", color: "#6a5a3a", border: "1px solid #cbb994", borderRadius: 8, padding: "7px 14px", fontSize: 12.5, cursor: "pointer" }}
+                      >
+                        我再想想
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

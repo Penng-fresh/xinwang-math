@@ -11,6 +11,7 @@ import { guardTeacher } from "../lib/auth.js";
 import { chatText } from "../lib/ai.js";
 import { checkRateLimit } from "../lib/ratelimit.js";
 import { K, redisCmd, redisPipe, getJSON, newId } from "../lib/store.js";
+import { handleQuadHomework } from "../lib/hwHandler.js";
 
 const MAX_FOLLOW_UPS = 8;
 const MAX_IMAGE_CHARS = 1_800_000;
@@ -145,6 +146,15 @@ async function saveSession(session) {
 }
 
 export default async function handler(req, res) {
+  // 独立专题作业试跑分支（scope=hw 或 action 以 hw_ 开头），与原拍照讲题彻底隔离
+  const isHwScope =
+    req.query?.scope === "hw" ||
+    req.body?.scope === "hw" ||
+    String(req.body?.action || "").startsWith("hw_");
+  if (isHwScope) {
+    return handleQuadHomework(req, res);
+  }
+
   try {
     // ── 教师后台读取答疑记录（需要教师密码） ──
     if (req.method === "GET") {
