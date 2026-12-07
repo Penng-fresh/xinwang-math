@@ -1,11 +1,9 @@
-import { useState, useRef, useEffect } from "react";
-import { MathBlock } from "../components/MathText.jsx";
-import {
-  QUAD_HW_PACK_ID,
-  QUAD_HW_DAYS,
-  QUAD_HW_QUESTIONS,
-  SKIP_REMINDER_LIST,
-} from "./quadHwCatalog.js";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
+import { QUAD_HW_PACK_ID, QUAD_HW_DAYS, QUAD_HW_QUESTIONS, SKIP_REMINDER_LIST } from "./quadHwCatalog.js";
+
+const LazyMathBlock = lazy(() =>
+  import("../components/MathText.jsx").then((m) => ({ default: m.MathBlock }))
+);
 
 const NAME_STORAGE_KEY = "xw_quad_hw_student_name";
 const PROGRESS_STORAGE_KEY = "xw_quad_hw_progress_v1";
@@ -142,6 +140,11 @@ export default function QuadHwStudent() {
         break;
       }
     }
+    // 首屏画完后在后台悄悄预加载公式引擎，不阻塞初始打开
+    const preTimer = setTimeout(() => {
+      import("../components/MathText.jsx").catch(() => {});
+    }, 1200);
+    return () => clearTimeout(preTimer);
   }, []);
 
   useEffect(() => {
@@ -800,7 +803,9 @@ export default function QuadHwStudent() {
                         style={{ maxWidth: "100%", maxHeight: 220, borderRadius: 8, marginBottom: 6, display: "block", border: "1px solid rgba(255,255,255,0.2)" }}
                       />
                     )}
-                    <MathBlock>{m.text}</MathBlock>
+                    <Suspense fallback={<div style={{ whiteSpace: "pre-wrap", lineHeight: 1.8 }}>{m.text}</div>}>
+                      <LazyMathBlock>{m.text}</LazyMathBlock>
+                    </Suspense>
                   </div>
                 );
               })}

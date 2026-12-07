@@ -1,25 +1,36 @@
-import { useState, useRef, useEffect } from "react";
-import "katex/dist/katex.min.css";
-import { MathText } from "./components/MathText.jsx";
-import TutorView from "./tutor/TutorView.jsx";
-import TutorInbox from "./tutor/TutorInbox.jsx";
-import ExamRoster from "./exam/ExamRoster.jsx";
-import ExamBuilder from "./exam/ExamBuilder.jsx";
-import ExamParent from "./exam/ExamParent.jsx";
-import SheetInbox from "./exam/SheetInbox.jsx";
-import PaperDocx from "./exam/PaperDocx.jsx";
-import QuadHwStudent from "./hw/QuadHwStudent.jsx";
-import QuadHwTeacher from "./hw/QuadHwTeacher.jsx";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 
-// 全局样式注入
+const MathText = lazy(() => import("./components/MathText.jsx").then((m) => ({ default: m.MathText })));
+const TutorView = lazy(() => import("./tutor/TutorView.jsx"));
+const TutorInbox = lazy(() => import("./tutor/TutorInbox.jsx"));
+const ExamRoster = lazy(() => import("./exam/ExamRoster.jsx"));
+const ExamBuilder = lazy(() => import("./exam/ExamBuilder.jsx"));
+const ExamParent = lazy(() => import("./exam/ExamParent.jsx"));
+const SheetInbox = lazy(() => import("./exam/SheetInbox.jsx"));
+const PaperDocx = lazy(() => import("./exam/PaperDocx.jsx"));
+const QuadHwStudent = lazy(() => import("./hw/QuadHwStudent.jsx"));
+const QuadHwTeacher = lazy(() => import("./hw/QuadHwTeacher.jsx"));
+
+const PageLoading = () => (
+  <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" }}>
+    <div style={{ background: "#2a2218", padding: "14px 18px", color: "#f5ebd6" }}>
+      <div style={{ fontSize: 10, letterSpacing: 2.5, color: "#a89470", marginBottom: 2 }}>信望数理 · 彭老师</div>
+      <div style={{ fontSize: 17, fontWeight: 700 }}>正在加载…</div>
+    </div>
+    <div style={{ maxWidth: 680, margin: "32px auto", padding: "0 16px", textAlign: "center", color: "#8a7a5a", fontSize: 14 }}>
+      页面马上就绪，请稍候…
+    </div>
+  </div>
+);
+
+// 全局样式注入（去掉外网 fonts.loli.net 阻塞请求，直接使用系统清晰中文字体）
 const GlobalStyle = () => {
   useEffect(() => {
     const style = document.createElement("style");
     style.innerHTML = `
-      @import url('https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html { scroll-behavior: smooth; }
-      body { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+      body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; }
     `;
     document.head.appendChild(style);
     return () => document.head.removeChild(style);
@@ -628,7 +639,7 @@ function TeacherView({ onLogout, password }) {
       </div>
       <div style={{padding:"20px 16px",maxWidth:680,margin:"0 auto"}}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,marginBottom:14}}>{[["subs","作业批改"],["tutor","拍照答疑"],["roster","学生名单"],["exam","考试"],["sheets","答题卡"],["paper","试卷分析"]].map(([k,label])=>(<button key={k} onClick={()=>setTab(k)} style={{background:tab===k?"#2a2218":"#fff",color:tab===k?"#f0e8d0":"#8a7a5a",border:"1px solid "+(tab===k?"#2a2218":"#e0d0b0"),borderRadius:9,padding:"9px 4px",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:tab===k?700:400,whiteSpace:"nowrap"}}>{label}</button>))}</div>
-        {tab==="tutor"?<TutorInbox password={password}/>:tab==="roster"?<ExamRoster password={password}/>:tab==="exam"?<ExamBuilder password={password}/>:tab==="sheets"?<SheetInbox password={password}/>:tab==="paper"?<PaperDocx password={password}/>:<>
+        {tab==="tutor"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><TutorInbox password={password}/></Suspense>:tab==="roster"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><ExamRoster password={password}/></Suspense>:tab==="exam"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><ExamBuilder password={password}/></Suspense>:tab==="sheets"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><SheetInbox password={password}/></Suspense>:tab==="paper"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><PaperDocx password={password}/></Suspense>:<>
         {listError&&<div style={{background:"#fde8e8",border:"1px solid #f0a0a0",borderRadius:10,padding:"10px 14px",color:"#a03030",fontSize:13,marginBottom:12}}>⚠ {listError}</div>}
         {list.length===0?(
           <div style={{textAlign:"center",padding:"40px 20px",color:"#8a7a5a",background:"#faf6ee",borderRadius:14,border:"1px dashed #c8b898"}}>
@@ -719,7 +730,9 @@ export default function App() {
   if (page === "tool") return (
     <>
       <GlobalStyle />
-      <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={() => setPage("tutor")} />
+      <Suspense fallback={<PageLoading />}>
+        <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={() => setPage("tutor")} />
+      </Suspense>
       <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
     </>
   );
@@ -727,7 +740,9 @@ export default function App() {
   if (page === "tutor") return (
     <>
       <GlobalStyle />
-      <TutorView onSwitchGrade={() => setPage("tool")} onGoExam={() => setPage("exam")} onGoTeacher={() => setPage("login")} />
+      <Suspense fallback={<PageLoading />}>
+        <TutorView onSwitchGrade={() => setPage("tool")} onGoExam={() => setPage("exam")} onGoTeacher={() => setPage("login")} />
+      </Suspense>
     </>
   );
 
@@ -736,7 +751,9 @@ export default function App() {
   if (page === "exam") return (
     <>
       <GlobalStyle />
-      <ExamParent onBack={() => setPage("tool")} />
+      <Suspense fallback={<PageLoading />}>
+        <ExamParent onBack={() => setPage("tool")} />
+      </Suspense>
     </>
   );
 
@@ -744,18 +761,22 @@ export default function App() {
   if (page === "quad-hw") return (
     <>
       <GlobalStyle />
-      <QuadHwStudent />
+      <Suspense fallback={<PageLoading />}>
+        <QuadHwStudent />
+      </Suspense>
     </>
   );
 
   if (page === "quad-hw-teacher") return (
     <>
       <GlobalStyle />
-      <QuadHwTeacher initialPassword={teacherPassword} />
+      <Suspense fallback={<PageLoading />}>
+        <QuadHwTeacher initialPassword={teacherPassword} />
+      </Suspense>
     </>
   );
 
-  if (page === "teacher") return <><GlobalStyle /><TeacherView password={teacherPassword} onLogout={() => { setTeacherPassword(""); setPage("tool"); }} /></>;
+  if (page === "teacher") return <><GlobalStyle /><Suspense fallback={<PageLoading />}><TeacherView password={teacherPassword} onLogout={() => { setTeacherPassword(""); setPage("tool"); }} /></Suspense></>;
 
   if (page === "login") return (
     <div style={{ minHeight: "100vh", background: "#f5f0e8", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" }}>

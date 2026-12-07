@@ -1,4 +1,5 @@
 import katex from "katex";
+import "katex/dist/katex.min.css";
 
 function renderKatexHtml(expr, displayMode = false) {
   const normalized = String(expr || "")
