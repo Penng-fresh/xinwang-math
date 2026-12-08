@@ -396,10 +396,10 @@ function ResultPanel({ result }) {
           <div style={{width:7,height:7,borderRadius:"50%",background:typeInfo.color}}/><span style={{fontSize:12,color:typeInfo.color,fontWeight:600}}>{result.problem_type}</span>
         </div>
       )}
-      <div style={{background:result.overall==="正确"?"#e8f5e8":"#fdf0e0",border:"2px solid "+(result.overall==="正确"?"#60c060":"#e8a030"),borderRadius:14,padding:"18px 20px",display:"flex",alignItems:"center",gap:18,marginBottom:14}}>
-        <div style={{fontSize:52,fontWeight:800,lineHeight:1,color:result.overall==="正确"?"#3a8a3a":"#c06020",fontFamily:"monospace"}}>{result.score}</div>
-        <div>
-          <div style={{fontSize:16,fontWeight:700,color:result.overall==="正确"?"#3a8a3a":"#c06020",marginBottom:4}}>{result.overall==="正确"?"✓ 解题过程规范":"✗ 发现 "+(result.issues?.length||0)+" 处问题"}</div>
+      <div style={{background:result.overall==="正确"?"#e8f5e8":"#fdf0e0",border:"2px solid "+(result.overall==="正确"?"#60c060":"#e8a030"),borderRadius:14,padding:"16px 18px",display:"flex",alignItems:"flex-start",gap:14,marginBottom:14}}>
+        <div style={{width:44,height:44,borderRadius:12,background:result.overall==="正确"?"#3a8a3a":"#d07020",color:"#fff",fontSize:24,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:2}}>{result.overall==="正确"?"✓":"✗"}</div>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:16,fontWeight:700,color:result.overall==="正确"?"#3a8a3a":"#c06020",marginBottom:4}}>{result.overall==="正确"?"过程规范，无误":"发现 "+(result.issues?.length||0)+" 处不规范 / 错误"}</div>
           <div style={{fontSize:13,color:"#5a4a30",lineHeight:1.7}}><MathText>{result.summary}</MathText></div>
         </div>
       </div>
@@ -469,7 +469,7 @@ function ParentView({ onGoExam, onSwitchTutor }) {
 
   const processFile=async(file)=>{ if(!file||!file.type.startsWith("image/")){setError("请上传图片文件");return;} setError("正在压缩图片..."); try{const c=await compressImage(file);setImage({data:c.data,mediaType:c.mediaType});setPreview(c.preview);setResult(null);setSaved(false);setError(c.isLandscape?"⚠️ 检测到这张照片是横着拍的，文字会变成竖排，AI容易看错数字。建议删除重拍：手机竖直拿、文字方向跟平时写字一样。":"");}catch(e){setError("图片处理失败："+e.message);} };
 
-  const handleCheck=async()=>{ if(!image){setError("请先上传照片");return;} setError("");setLoading(true);setResult(null);setSaved(false); setLoadingSec(0);
+  const handleCheck=async()=>{ if(!image){setError("请先上传照片");return;} if(!studentName.trim()){setError("请先填写学生姓名（填一次后手机会自动记住，方便彭老师查看）");return;} setError("");setLoading(true);setResult(null);setSaved(false); setLoadingSec(0);
     let idx=0;setLoadingMsg(msgs[0]);
     const msgTimer=setInterval(()=>{idx=Math.min(idx+1,msgs.length-1);setLoadingMsg(msgs[idx]);},6000); // 前4条按6秒推进，到第5条后停住循环重复同一句，不再快速轮播造成"卡住"的错觉
     const secTimer=setInterval(()=>{setLoadingSec(s=>s+1);},1000);
@@ -500,6 +500,18 @@ function ParentView({ onGoExam, onSwitchTutor }) {
 
   const reset=()=>{setPreview(null);setImage(null);setResult(null);setSaved(false);setError("");};
 
+  const handleFollowUpInTutor=()=>{
+    if(!onSwitchTutor||!image||!preview)return;
+    const issueSummary=(Array.isArray(result)?result:[])
+      .flatMap((p,idx)=>(p.issues||[]).map(iss=>`${result.length>1?`第${idx+1}题`:""}第${iss.line}行${iss.type}`))
+      .slice(0,3)
+      .join("、");
+    const noteText=issueSummary
+      ? `刚才计算查错指出：${issueSummary}。这一步我没看懂怎么改才规范，请一步步讲一下。`
+      : "刚才做了计算查错，想再确认一下规范写法和思路，请一步步讲一下。";
+    onSwitchTutor({ image, preview, studentName: studentName.trim(), note: noteText.slice(0, 260) });
+  };
+
   return(
     <div style={{minHeight:"100vh",background:"#f5f0e8",fontFamily:"'Noto Sans SC','PingFang SC',sans-serif"}}>
       <div style={{background:"#2a2218",padding:"14px 20px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
@@ -513,7 +525,7 @@ function ParentView({ onGoExam, onSwitchTutor }) {
         {onSwitchTutor&&(
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,background:"#ece4d4",padding:4,borderRadius:12,marginBottom:14}}>
             <button style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:700,cursor:"default",fontFamily:"inherit"}}>✍️ 计算题查错</button>
-            <button onClick={onSwitchTutor} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>💡 拍照讲题（启发引导）</button>
+            <button onClick={()=>onSwitchTutor()} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>💡 拍照讲题（启发引导）</button>
           </div>
         )}
         <div style={{background:"#fdf3dc",border:"1px solid #e8c870",borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:12.5,color:"#7a5a20",lineHeight:1.8}}>
@@ -560,7 +572,7 @@ function ParentView({ onGoExam, onSwitchTutor }) {
                 ))}
               </div>
             )}
-            <input value={studentName} onChange={(e)=>setStudentName(e.target.value)} placeholder="请输入学生姓名（首次输入后，这台设备下次会自动记住）" style={{width:"100%",background:"#faf6ee",border:"1px solid #d8c8a0",borderRadius:10,padding:"10px 14px",fontSize:14,color:"#2a2218",outline:"none",boxSizing:"border-box"}}/>
+            <input value={studentName} onChange={(e)=>setStudentName(e.target.value)} placeholder="请输入学生姓名（必填，填一次后下次会自动记住）" style={{width:"100%",background:"#faf6ee",border:"1px solid "+(studentName.trim()?"#d8c8a0":"#e0a060"),borderRadius:10,padding:"10px 14px",fontSize:14,color:"#2a2218",outline:"none",boxSizing:"border-box"}}/>
           </div>
         )}
         <input ref={fileRef} type="file" accept="image/*" style={{display:"none"}} onChange={(e)=>{if(e.target.files&&e.target.files[0])processFile(e.target.files[0]);}}/>
@@ -583,7 +595,10 @@ function ParentView({ onGoExam, onSwitchTutor }) {
               {result.length>1&&(<div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}><div style={{width:28,height:28,borderRadius:"50%",background:"#2a2218",display:"flex",alignItems:"center",justifyContent:"center",color:"#f0e8d0",fontSize:13,fontWeight:700,flexShrink:0}}>{idx+1}</div><div style={{height:"0.5px",flex:1,background:"#e0d0b0"}}/></div>)}
               <ResultPanel result={problem}/>
             </div>))}
-            <button onClick={reset} style={{width:"100%",marginTop:8,background:"transparent",color:"#6a5a40",border:"1px solid #c8b898",borderRadius:10,padding:12,fontSize:14,cursor:"pointer"}}>检查下一份作业</button>
+            {onSwitchTutor&&image&&preview&&(
+              <button onClick={handleFollowUpInTutor} style={{width:"100%",marginTop:4,marginBottom:8,background:"linear-gradient(135deg,#2a2218,#4a3a20)",color:"#f0e8d0",border:"none",borderRadius:10,padding:13,fontSize:14.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>💡 没看懂？带着这题继续追问 AI →</button>
+            )}
+            <button onClick={reset} style={{width:"100%",marginTop:4,background:"transparent",color:"#6a5a40",border:"1px solid #c8b898",borderRadius:10,padding:12,fontSize:14,cursor:"pointer"}}>检查下一份作业</button>
           </div>
         )}
       </div>
@@ -649,7 +664,7 @@ function TeacherView({ onLogout, password }) {
           const tc=getTypeInfo(item.problemType).color;
           return(<div key={item.id}>
             <div onClick={()=>loadDetail(item.id)} style={{background:selected===item.id?"#fff8ee":"#fff",border:"1px solid "+(selected===item.id?"#e8a030":"#e0d0b0"),borderRadius:12,padding:"12px 16px",marginBottom:6,cursor:"pointer",display:"flex",alignItems:"center",gap:12}}>
-              <div style={{width:36,height:36,borderRadius:8,background:item.overall==="正确"?"#e0f5e0":"#ffe8e0",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:16,color:item.overall==="正确"?"#3a8a3a":"#c06020",flexShrink:0}}>{item.score}</div>
+              <div style={{width:36,height:36,borderRadius:8,background:item.overall==="正确"?"#e0f5e0":"#ffe8e0",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:18,color:item.overall==="正确"?"#3a8a3a":"#c06020",flexShrink:0}}>{item.overall==="正确"?"✓":"✗"}</div>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                   <span style={{fontWeight:600,fontSize:14,color:"#2a2218"}}>{item.studentName}</span>
@@ -703,6 +718,7 @@ export default function App() {
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
   const [teacherPassword, setTeacherPassword] = useState(""); // 登录成功后保存，用于后续调用 /api/submissions 读取云端数据
+  const [tutorPrefill, setTutorPrefill] = useState(null);
 
   const handleLogin = async () => {
     setPwChecking(true);
@@ -731,7 +747,7 @@ export default function App() {
     <>
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
-        <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={() => setPage("tutor")} />
+        <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={(prefill) => { setTutorPrefill(prefill && prefill.image ? prefill : null); setPage("tutor"); }} />
       </Suspense>
       <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
     </>
@@ -741,7 +757,7 @@ export default function App() {
     <>
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
-        <TutorView onSwitchGrade={() => setPage("tool")} onGoExam={() => setPage("exam")} onGoTeacher={() => setPage("login")} />
+        <TutorView onSwitchGrade={() => { setTutorPrefill(null); setPage("tool"); }} onGoExam={() => setPage("exam")} onGoTeacher={() => setPage("login")} prefill={tutorPrefill} onConsumePrefill={() => setTutorPrefill(null)} />
       </Suspense>
     </>
   );

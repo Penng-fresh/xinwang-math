@@ -72,12 +72,13 @@ const QUICK_PROMPTS = [
   "不太会列式，再给一点提示",
 ];
 
-export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
+export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher, prefill, onConsumePrefill }) {
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [studentName, setStudentName] = useState("");
   const [recentNames, setRecentNames] = useState([]);
   const [note, setNote] = useState("");
+  const [fromGradeTip, setFromGradeTip] = useState(false);
 
   // 进行中的讲题会话状态
   const [sessionId, setSessionId] = useState("");
@@ -106,8 +107,20 @@ export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
   useEffect(() => {
     const list = getRecentNames();
     setRecentNames(list);
-    if (list[0]) setStudentName(list[0]);
+    if (list[0]) setStudentName((prev) => prev || list[0]);
   }, []);
+
+  useEffect(() => {
+    if (prefill && prefill.image && prefill.preview) {
+      setImage(prefill.image);
+      setPreview(prefill.preview);
+      if (prefill.studentName) setStudentName(prefill.studentName);
+      if (prefill.note) setNote(prefill.note);
+      setFromGradeTip(true);
+      setError("");
+      if (onConsumePrefill) onConsumePrefill();
+    }
+  }, [prefill]);
 
   useEffect(() => {
     if (messages.length > 0 && chatEndRef.current) {
@@ -136,7 +149,12 @@ export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
       setError("请先拍照或选择题目图片");
       return;
     }
+    if (!studentName.trim()) {
+      setError("请先填写学生姓名（填一次后手机会自动记住，方便彭老师查看）");
+      return;
+    }
     setError("");
+    setFromGradeTip(false);
     setLoading(true);
     setLoadingSec(0);
     const timer = setInterval(() => setLoadingSec((s) => s + 1), 1000);
@@ -276,6 +294,7 @@ export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
     setInput("");
     setError("");
     setPhotoExpanded(false);
+    setFromGradeTip(false);
   };
 
   return (
@@ -315,6 +334,12 @@ export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
         {/* ── 阶段 1：拍照上传 ── */}
         {!sessionId ? (
           <>
+            {fromGradeTip && (
+              <div style={{ background: "#e8f5e8", border: "1px solid #90c890", borderRadius: 10, padding: "9px 14px", marginBottom: 12, fontSize: 12.5, color: "#2d6a2d", lineHeight: 1.7 }}>
+                ✓ 已带入刚才的计算题照片与错因说明，直接点下方「开始讲题」就能继续追问。
+              </div>
+            )}
+
             <div style={{ background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 12.5, color: "#7a5a20", lineHeight: 1.8 }}>
               💡 <b>启发式讲题说明：</b>拍下不会的题后，AI 助教不会直接扔给你答案，而是会一步一步引导你自己想出来；听不明白随时打字追问。所有提问和追问都会同步给彭老师，方便课上重点讲。
             </div>
@@ -408,8 +433,8 @@ export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher }) {
                 <input
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="请输入学生姓名（方便彭老师在后台查看）"
-                  style={{ width: "100%", background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 10, padding: "10px 14px", fontSize: 14, color: "#2a2218", outline: "none", boxSizing: "border-box", marginBottom: 8, fontFamily: "inherit" }}
+                  placeholder="请输入学生姓名（必填，填一次后下次会自动记住）"
+                  style={{ width: "100%", background: "#faf6ee", border: "1px solid " + (studentName.trim() ? "#d8c8a0" : "#e0a060"), borderRadius: 10, padding: "10px 14px", fontSize: 14, color: "#2a2218", outline: "none", boxSizing: "border-box", marginBottom: 8, fontFamily: "inherit" }}
                 />
 
                 <input
