@@ -286,8 +286,8 @@ const PROBLEM_TYPES = {
   "其他计算题":     { steps: [], color: "#8a7a5a" }
 };
 
-const ISSUE_COLORS = { "移项符号错误":"#ff4d6d","跳步":"#ff9a3c","计算错误":"#c77dff","去括号错误":"#e05080","漏提公因式":"#ff6b35","分解不彻底":"#e8a030","漏验根":"#9040c8","约分错误":"#40a860","漏解":"#e04060","符号错误":"#ff4d6d","乘法公式错误":"#c8860a","不等号方向错误":"#20a0c0","漏验证":"#c04080","去分母漏乘":"#ff6b35","增根未舍去":"#9040c8","约项错误":"#e05080","运算顺序错误":"#8060c0","绝对值错误":"#8060c0","负数乘方错误":"#8060c0","漏负号":"#ff4d6d","去括号变号错误":"#e05080","乘方括号错误":"#c8860a","负号个数错误":"#ff6b9d","预处理不彻底":"#e8a030","除法转乘法错误":"#3a8ac0","倒数错误":"#e8a030","除法未取倒数":"#3a8ac0" };
-const ISSUE_ICONS  = { "移项符号错误":"±","跳步":"⤵","计算错误":"✗","去括号错误":"()","漏提公因式":"∑","分解不彻底":"◑","漏验根":"✓?","约分错误":"÷","漏解":"②","符号错误":"±","乘法公式错误":"□","不等号方向错误":"≷","漏验证":"?","去分母漏乘":"×","增根未舍去":"⊗","约项错误":"÷","运算顺序错误":"①","绝对值错误":"|x|","负数乘方错误":"²","漏负号":"±","去括号变号错误":"()","乘方括号错误":"²","负号个数错误":"±±","预处理不彻底":"⇢","除法转乘法错误":"÷→×","倒数错误":"1/x","除法未取倒数":"÷→×" };
+const ISSUE_COLORS = { "移项符号错误":"#ff4d6d","跳步":"#ff9a3c","计算错误":"#c77dff","去括号错误":"#e05080","漏提公因式":"#ff6b35","分解不彻底":"#e8a030","漏验根":"#9040c8","约分错误":"#40a860","漏解":"#e04060","符号错误":"#ff4d6d","乘法公式错误":"#c8860a","不等号方向错误":"#20a0c0","漏验证":"#c04080","去分母漏乘":"#ff6b35","增根未舍去":"#9040c8","约项错误":"#e05080","运算顺序错误":"#8060c0","绝对值错误":"#8060c0","负数乘方错误":"#8060c0","漏负号":"#ff4d6d","去括号变号错误":"#e05080","乘方括号错误":"#c8860a","负号个数错误":"#ff6b9d","预处理不彻底":"#e8a030","除法转乘法错误":"#3a8ac0","倒数错误":"#e8a030","除法未取倒数":"#3a8ac0","连等号错误":"#d05020","小数化整数错误":"#d07020","系数化为1错误":"#e05050" };
+const ISSUE_ICONS  = { "移项符号错误":"±","跳步":"⤵","计算错误":"✗","去括号错误":"()","漏提公因式":"∑","分解不彻底":"◑","漏验根":"✓?","约分错误":"÷","漏解":"②","符号错误":"±","乘法公式错误":"□","不等号方向错误":"≷","漏验证":"?","去分母漏乘":"×","增根未舍去":"⊗","约项错误":"÷","运算顺序错误":"①","绝对值错误":"|x|","负数乘方错误":"²","漏负号":"±","去括号变号错误":"()","乘方括号错误":"²","负号个数错误":"±±","预处理不彻底":"⇢","除法转乘法错误":"÷→×","倒数错误":"1/x","除法未取倒数":"÷→×","连等号错误":"==","小数化整数错误":"0.x","系数化为1错误":"÷a" };
 // 题型查表容错：AI 偶尔会多写"运算"两字、或多带一个空格，
 // 严格查表会掉进"其他计算题"（步骤条就变空了），所以先做一次归一化再查。
 const normalizeType = (s) => String(s || "").trim().replace(/\s+/g, "").replace(/运算$/, "");
@@ -386,9 +386,43 @@ function fmtTime(ts) {
   return (d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
 }
 
-function ResultPanel({ result }) {
+function IssueCard({ issue, defaultReveal = false }) {
+  const [revealed, setRevealed] = useState(!!defaultReveal);
+  useEffect(() => { setRevealed(!!defaultReveal); }, [issue, defaultReveal]);
+  return (
+    <div style={{background:"#fff",borderRadius:12,padding:"14px 16px",marginBottom:8,border:"1px solid "+issueColor(issue.type)+"40",borderLeft:"4px solid "+issueColor(issue.type),boxShadow:"0 2px 6px rgba(0,0,0,0.05)"}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
+        <span style={{background:issueColor(issue.type),color:"#fff",padding:"3px 10px",borderRadius:12,fontSize:11,fontWeight:700}}>{issueIcon(issue.type)} {issue.type}</span>
+        <span style={{color:"#a08060",fontSize:11}}>第 {issue.line} 行</span>
+      </div>
+      {issue.content&&<div style={{background:"#f5f0e8",borderRadius:7,padding:"7px 10px",fontSize:14,color:"#3a2a10",marginBottom:8,border:"1px solid #e0d0b0"}}><MathText>{issue.content}</MathText></div>}
+      <div style={{fontSize:13,color:"#4a3a20",marginBottom:issue.suggestion?8:0,lineHeight:1.75}}><MathText>{issue.description}</MathText></div>
+      {issue.suggestion&&(
+        revealed ? (
+          <div style={{fontSize:12,color:"#3a7a3a",fontWeight:600,background:"#eaf5ea",padding:"8px 10px",borderRadius:6,display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:8}}>
+            <div style={{flex:1,lineHeight:1.7}}>✓ 规范写法：<MathText>{issue.suggestion}</MathText></div>
+            {!defaultReveal&&(
+              <button type="button" onClick={()=>setRevealed(false)} style={{background:"transparent",border:"none",color:"#6a8a6a",fontSize:11,cursor:"pointer",padding:"2px 4px",whiteSpace:"nowrap",fontFamily:"inherit"}}>收起</button>
+            )}
+          </div>
+        ) : (
+          <button type="button" onClick={()=>setRevealed(true)} style={{width:"100%",textAlign:"left",background:"#f7f2e6",border:"1px dashed #c8b080",borderRadius:7,padding:"8px 11px",fontSize:12,color:"#7a5c28",fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
+            👁 先自己想一想，点这里核对规范写法
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
+function ResultPanel({ result, defaultRevealSuggestion = false }) {
   const typeInfo = getTypeInfo(result.problem_type);
-  const stepsToShow = typeInfo.steps.length > 0 ? typeInfo.steps : ["解题步骤"];
+  const baseSteps = typeInfo.steps.length > 0 ? typeInfo.steps : ["解题步骤"];
+  const hasDecimalStep = result.problem_type === "一元一次方程" && (
+    (result.steps_detected && result.steps_detected.some(s => String(s).includes("化小数分母"))) ||
+    (result.skipped_steps && result.skipped_steps.some(s => String(s).includes("化小数分母")))
+  );
+  const stepsToShow = hasDecimalStep ? ["化小数分母为整数", ...baseSteps] : baseSteps;
   return (
     <div>
       {result.problem_type && (
@@ -431,15 +465,7 @@ function ResultPanel({ result }) {
         <div style={{marginBottom:12}}>
           <div style={{fontSize:10,letterSpacing:3,color:"#8a7a5a",marginBottom:10}}>错误详情</div>
           {result.issues.map((issue,i)=>(
-            <div key={i} style={{background:"#fff",borderRadius:12,padding:"14px 16px",marginBottom:8,border:"1px solid "+issueColor(issue.type)+"40",borderLeft:"4px solid "+issueColor(issue.type),boxShadow:"0 2px 6px rgba(0,0,0,0.05)"}}>
-              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
-                <span style={{background:issueColor(issue.type),color:"#fff",padding:"3px 10px",borderRadius:12,fontSize:11,fontWeight:700}}>{issueIcon(issue.type)} {issue.type}</span>
-                <span style={{color:"#a08060",fontSize:11}}>第 {issue.line} 行</span>
-              </div>
-              {issue.content&&<div style={{background:"#f5f0e8",borderRadius:7,padding:"7px 10px",fontSize:14,color:"#3a2a10",marginBottom:8,border:"1px solid #e0d0b0"}}><MathText>{issue.content}</MathText></div>}
-              <div style={{fontSize:13,color:"#4a3a20",marginBottom:6,lineHeight:1.7}}><MathText>{issue.description}</MathText></div>
-              {issue.suggestion&&<div style={{fontSize:12,color:"#3a7a3a",fontWeight:600,background:"#eaf5ea",padding:"6px 10px",borderRadius:6}}>✓ <MathText>{issue.suggestion}</MathText></div>}
-            </div>
+            <IssueCard key={i+"-"+(issue.line||0)+"-"+(issue.type||"")} issue={issue} defaultReveal={defaultRevealSuggestion}/>
           ))}
         </div>
       )}
@@ -685,8 +711,8 @@ function TeacherView({ onLogout, password }) {
                 {detail.thumbnail&&(<div style={{marginBottom:14}}><div style={{fontSize:10,letterSpacing:3,color:"#8a7a5a",marginBottom:8}}>提交照片</div><img src={detail.thumbnail} alt="作业照片" style={{maxWidth:"100%",borderRadius:8,border:"1px solid #d8c8a0",maxHeight:220,objectFit:"contain",display:"block"}}/></div>)}
                 {Array.isArray(detail.problems)?detail.problems.map((p,i)=>(<div key={i} style={{marginBottom:16}}>
                   {detail.problems.length>1&&(<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}><div style={{width:22,height:22,borderRadius:"50%",background:"#2a2218",display:"flex",alignItems:"center",justifyContent:"center",color:"#f0e8d0",fontSize:11,fontWeight:700}}>{i+1}</div><div style={{height:"0.5px",flex:1,background:"#e0d0b0"}}/></div>)}
-                  <ResultPanel result={p}/>
-                </div>)):<ResultPanel result={detail.result||detail.problems}/>}
+                  <ResultPanel result={p} defaultRevealSuggestion={true}/>
+                </div>)):<ResultPanel result={detail.result||detail.problems} defaultRevealSuggestion={true}/>}
               </div>)}
             </div>)}
           </div>);
