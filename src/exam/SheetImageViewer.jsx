@@ -31,6 +31,7 @@ export default function SheetImageViewer({ items, index = 0, title = "", onClose
   const total = list.length;
   const [cur, setCur] = useState(() => clamp(index, 0, Math.max(0, total - 1)));
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
+  const [rot, setRot] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [touchOnly, setTouchOnly] = useState(false);
 
@@ -76,7 +77,10 @@ export default function SheetImageViewer({ items, index = 0, title = "", onClose
     };
   }, []);
 
-  const reset = () => setView({ scale: 1, x: 0, y: 0 });
+  const reset = () => {
+    setView({ scale: 1, x: 0, y: 0 });
+    setRot(0);
+  };
 
   const go = (next) => {
     if (next < 0 || next >= total) return;
@@ -281,6 +285,13 @@ export default function SheetImageViewer({ items, index = 0, title = "", onClose
             {cur + 1} / {total}
           </div>
         )}
+        <button
+          type="button"
+          onClick={() => setRot((r) => (r + 90) % 360)}
+          style={{ flexShrink: 0, background: UI.panel, border: "1px solid " + UI.line, color: UI.text, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}
+        >
+          旋转
+        </button>
         <a
           href={item?.dataUrl}
           download={fileName}
@@ -332,7 +343,7 @@ export default function SheetImageViewer({ items, index = 0, title = "", onClose
                 display: "block",
                 userSelect: "none",
                 WebkitUserDrag: "none",
-                transform: "translate(" + view.x + "px, " + view.y + "px) scale(" + view.scale + ")",
+                transform: "translate(" + view.x + "px, " + view.y + "px) scale(" + view.scale + ") rotate(" + rot + "deg)",
                 transition: dragging ? "none" : "transform 0.14s ease-out",
                 willChange: "transform"
               }}

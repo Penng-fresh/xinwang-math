@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { MathBlock } from "../components/MathText.jsx";
+import SheetImageViewer from "../exam/SheetImageViewer.jsx";
 import { QUAD_HW_PACK_ID, QUAD_HW_QUESTIONS } from "./quadHwCatalog.js";
 
 function fmtTime(ts) {
@@ -30,6 +31,7 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [viewer, setViewer] = useState(null); // { items, index, title }
 
   const studentShareUrl =
     typeof window !== "undefined"
@@ -137,6 +139,30 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
     } catch (_) {
       window.prompt("请复制下方链接发到家长/学生群：", studentShareUrl);
     }
+  };
+
+  // 收集当前详情页所有照片（初拍 + 对话里的订正图），点任意一张都能全屏放大并左右切换对比
+  const openPhotoViewer = (targetDataUrl) => {
+    if (!detail || !targetDataUrl) return;
+    const gallery = [];
+    const stu = detail.studentName || "学生";
+    const qLbl = detail.questionLabel || "作业";
+    (detail.initialImages || []).forEach((src, i) => {
+      if (src) gallery.push({ dataUrl: src, name: `${stu}_${qLbl}_初拍${i + 1}.jpg` });
+    });
+    let revNo = 0;
+    (detail.messages || []).forEach((m) => {
+      if (m && m.image) {
+        revNo += 1;
+        gallery.push({ dataUrl: m.image, name: `${stu}_${qLbl}_订正${revNo}.jpg` });
+      }
+    });
+    const idx = Math.max(0, gallery.findIndex((g) => g.dataUrl === targetDataUrl));
+    setViewer({
+      items: gallery.length > 0 ? gallery : [{ dataUrl: targetDataUrl, name: `${stu}_${qLbl}.jpg` }],
+      index: idx,
+      title: `${stu} · ${detail.questionTitle || qLbl}`,
+    });
   };
 
   // 聚合：每个学生 × 每道题（自动把一次交多题的记录按单题拆开铺进 10 题矩阵；兼容旧单题格式）
@@ -646,12 +672,21 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
                 {/* 初拍原图 */}
                 {Array.isArray(detail.initialImages) && detail.initialImages.length > 0 && (
                   <div style={{ marginBottom: 14 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "#5a4a30", marginBottom: 6 }}>初拍作业照片</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "#5a4a30", marginBottom: 6 }}>
+                      初拍作业照片 <span style={{ fontWeight: 400, color: "#8a7a5a" }}>（点击图片全屏放大 / 滚轮缩放 / 旋转）</span>
+                    </div>
                     <div style={{ display: "grid", gridTemplateColumns: detail.initialImages.length > 1 ? "1fr 1fr" : "1fr", gap: 10 }}>
                       {detail.initialImages.map((src, i) => (
-                        <a key={i} href={src} target="_blank" rel="noreferrer" style={{ display: "block", border: "1px solid #d8c8a0", borderRadius: 10, overflow: "hidden", background: "#faf6ee" }}>
-                          <img src={src} alt={`原图${i + 1}`} style={{ width: "100%", maxHeight: 340, objectFit: "contain", display: "block" }} />
-                        </a>
+                        <div
+                          key={i}
+                          onClick={() => openPhotoViewer(src)}
+                          style={{ position: "relative", border: "1px solid #d8c8a0", borderRadius: 10, overflow: "hidden", background: "#faf6ee", cursor: "zoom-in" }}
+                        >
+                          <img src={src} alt={`原图${i + 1}`} style={{ width: "100%", maxHeight: 520, objectFit: "contain", display: "block" }} />
+                          <span style={{ position: "absolute", right: 8, bottom: 8, background: "rgba(42,34,24,0.72)", color: "#f5ebd6", fontSize: 11, padding: "3px 8px", borderRadius: 12 }}>
+                            🔍 点击放大
+                          </span>
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -677,7 +712,15 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
                           {isUser ? `学生（${detail.studentName}）` : m.kind === "solution" ? "AI 规范解答" : m.kind === "regrade" ? "AI 订正复查" : "AI 助教"} · {fmtTime(m.ts)}
                         </div>
                         {m.image && (
-                          <img src={m.image} alt="订正照片" style={{ maxWidth: "100%", maxHeight: 280, borderRadius: 8, marginBottom: 6, display: "block", border: "1px solid #d8c8a0" }} />
+                          <div
+                            onClick={() => openPhotoViewer(m.image)}
+                            style={{ position: "relative", display: "inline-block", maxWidth: "100%", cursor: "zoom-in", marginBottom: 6 }}
+                          >
+                            <img src={m.image} alt="订正照片" style={{ maxWidth: "100%", maxHeight: 380, borderRadius: 8, display: "block", border: "1px solid #d8c8a0" }} />
+                            <span style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(42,34,24,0.72)", color: "#f5ebd6", fontSize: 11, padding: "2px 7px", borderRadius: 10 }}>
+                              🔍 点击放大
+                            </span>
+                          </div>
                         )}
                         <MathBlock>{m.text}</MathBlock>
                       </div>
@@ -689,6 +732,15 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
           </div>
         )}
       </div>
+
+      {viewer && (
+        <SheetImageViewer
+          items={viewer.items}
+          index={viewer.index}
+          title={viewer.title}
+          onClose={() => setViewer(null)}
+        />
+      )}
     </div>
   );
 }
