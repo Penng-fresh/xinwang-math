@@ -10,6 +10,8 @@ const SheetInbox = lazy(() => import("./exam/SheetInbox.jsx"));
 const PaperDocx = lazy(() => import("./exam/PaperDocx.jsx"));
 const QuadHwStudent = lazy(() => import("./hw/QuadHwStudent.jsx"));
 const QuadHwTeacher = lazy(() => import("./hw/QuadHwTeacher.jsx"));
+const DailyQuizStudent = lazy(() => import("./daily/DailyQuizStudent.jsx"));
+const DailyQuizTeacher = lazy(() => import("./daily/DailyQuizTeacher.jsx"));
 
 const PageLoading = () => (
   <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" }}>
@@ -738,8 +740,12 @@ export default function App() {
       ? "quad-hw"
       : initPageParam === "quad-hw-teacher"
       ? "quad-hw-teacher"
+      : initPageParam === "g8-daily"
+      ? "g8-daily"
+      : initPageParam === "g8-daily-teacher"
+      ? "g8-daily-teacher"
       : "tool"
-  ); // home | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher
+  ); // home | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher | g8-daily | g8-daily-teacher
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
@@ -814,6 +820,25 @@ export default function App() {
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
         <QuadHwTeacher initialPassword={teacherPassword} />
+      </Suspense>
+    </>
+  );
+
+  // 初二每日基础练（选择/填空每日自动解锁，主站零入口）
+  if (page === "g8-daily") return (
+    <>
+      <GlobalStyle />
+      <Suspense fallback={<PageLoading />}>
+        <DailyQuizStudent />
+      </Suspense>
+    </>
+  );
+
+  if (page === "g8-daily-teacher") return (
+    <>
+      <GlobalStyle />
+      <Suspense fallback={<PageLoading />}>
+        <DailyQuizTeacher initialPassword={teacherPassword} />
       </Suspense>
     </>
   );

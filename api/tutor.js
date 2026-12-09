@@ -12,6 +12,7 @@ import { chatText } from "../lib/ai.js";
 import { checkRateLimit } from "../lib/ratelimit.js";
 import { K, redisCmd, redisPipe, getJSON, newId } from "../lib/store.js";
 import { handleQuadHomework } from "../lib/hwHandler.js";
+import { handleDailyQuiz } from "../lib/dailyHandler.js";
 
 const MAX_FOLLOW_UPS = 8;
 const MAX_IMAGE_CHARS = 1_800_000;
@@ -153,6 +154,15 @@ export default async function handler(req, res) {
     String(req.body?.action || "").startsWith("hw_");
   if (isHwScope) {
     return handleQuadHomework(req, res);
+  }
+
+  // 初二每日基础练分支（scope=daily 或 action 以 daily_ 开头），彻底隔离且不占额外云函数名额
+  const isDailyScope =
+    req.query?.scope === "daily" ||
+    req.body?.scope === "daily" ||
+    String(req.body?.action || "").startsWith("daily_");
+  if (isDailyScope) {
+    return handleDailyQuiz(req, res);
   }
 
   try {
