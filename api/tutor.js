@@ -13,6 +13,7 @@ import { checkRateLimit } from "../lib/ratelimit.js";
 import { K, redisCmd, redisPipe, getJSON, newId } from "../lib/store.js";
 import { handleQuadHomework } from "../lib/hwHandler.js";
 import { handleDailyQuiz } from "../lib/dailyHandler.js";
+import { handleAssignments } from "../lib/assignmentHandler.js";
 
 const MAX_FOLLOW_UPS = 8;
 const MAX_IMAGE_CHARS = 1_800_000;
@@ -163,6 +164,15 @@ export default async function handler(req, res) {
     String(req.body?.action || "").startsWith("daily_");
   if (isDailyScope) {
     return handleDailyQuiz(req, res);
+  }
+
+  // 统一课后作业体系分支（scope=ahw 或 action 以 ahw_ 开头），复用同一云函数不超 Vercel 免费版上限
+  const isAhwScope =
+    req.query?.scope === "ahw" ||
+    req.body?.scope === "ahw" ||
+    String(req.body?.action || "").startsWith("ahw_");
+  if (isAhwScope) {
+    return handleAssignments(req, res);
   }
 
   try {

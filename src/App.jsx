@@ -13,6 +13,8 @@ const QuadHwStudent = lazy(() => import("./hw/QuadHwStudent.jsx"));
 const QuadHwTeacher = lazy(() => import("./hw/QuadHwTeacher.jsx"));
 const DailyQuizStudent = lazy(() => import("./daily/DailyQuizStudent.jsx"));
 const DailyQuizTeacher = lazy(() => import("./daily/DailyQuizTeacher.jsx"));
+const HomeworkHub = lazy(() => import("./hw/HomeworkHub.jsx"));
+const HomeworkManager = lazy(() => import("./hw/HomeworkManager.jsx"));
 
 const PageLoading = () => (
   <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" }}>
@@ -683,8 +685,8 @@ function TeacherView({ onLogout, onAuthInvalid, password }) {
         </div>
       </div>
       <div style={{padding:"20px 16px",maxWidth:680,margin:"0 auto"}}>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,marginBottom:14}}>{[["subs","作业批改"],["tutor","拍照答疑"],["roster","学生名单"],["exam","考试"],["sheets","答题卡"],["paper","试卷分析"]].map(([k,label])=>(<button key={k} onClick={()=>setTab(k)} style={{background:tab===k?"#2a2218":"#fff",color:tab===k?"#f0e8d0":"#8a7a5a",border:"1px solid "+(tab===k?"#2a2218":"#e0d0b0"),borderRadius:9,padding:"9px 4px",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:tab===k?700:400,whiteSpace:"nowrap"}}>{label}</button>))}</div>
-        {tab==="tutor"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><TutorInbox password={password}/></Suspense>:tab==="roster"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><ExamRoster password={password}/></Suspense>:tab==="exam"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><ExamBuilder password={password}/></Suspense>:tab==="sheets"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><SheetInbox password={password}/></Suspense>:tab==="paper"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><PaperDocx password={password}/></Suspense>:<>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:14}}>{[["homework","课后作业"],["subs","计算批改"],["tutor","拍照答疑"],["roster","学生名单"],["exam","考试"],["sheets","答题卡"],["paper","试卷分析"]].map(([k,label])=>(<button key={k} onClick={()=>setTab(k)} style={{background:tab===k?"#2a2218":"#fff",color:tab===k?"#f0e8d0":"#8a7a5a",border:"1px solid "+(tab===k?"#2a2218":"#e0d0b0"),borderRadius:9,padding:"9px 4px",fontSize:12,cursor:"pointer",fontFamily:"inherit",fontWeight:tab===k?700:400,whiteSpace:"nowrap"}}>{label}</button>))}</div>
+        {tab==="homework"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><HomeworkManager password={password}/></Suspense>:tab==="tutor"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><TutorInbox password={password}/></Suspense>:tab==="roster"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><ExamRoster password={password}/></Suspense>:tab==="exam"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><ExamBuilder password={password}/></Suspense>:tab==="sheets"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><SheetInbox password={password}/></Suspense>:tab==="paper"?<Suspense fallback={<div style={{padding:24,textAlign:"center",color:"#8a7a5a"}}>加载中…</div>}><PaperDocx password={password}/></Suspense>:<>
         {listError&&<div style={{background:"#fde8e8",border:"1px solid #f0a0a0",borderRadius:10,padding:"10px 14px",color:"#a03030",fontSize:13,marginBottom:12}}>⚠ {listError}</div>}
         {list.length===0?(
           <div style={{textAlign:"center",padding:"40px 20px",color:"#8a7a5a",background:"#faf6ee",borderRadius:14,border:"1px dashed #c8b898"}}>
@@ -731,11 +733,13 @@ function TeacherView({ onLogout, onAuthInvalid, password }) {
 //  主入口 - 路由控制
 // ══════════════════════════════════════════════════
 export default function App() {
-  // 读取 URL 参数：?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
+  // 读取 URL 参数：?page=hw 直达课后作业，?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
   const initPageParam = new URLSearchParams(location.search).get("page");
   const initSavedPw = getSavedTeacherPassword();
   const [page, setPage] = useState(
-    initPageParam === "teacher"
+    initPageParam === "hw" || initPageParam === "homework"
+      ? "homework"
+      : initPageParam === "teacher"
       ? (initSavedPw ? "teacher" : "login")
       : initPageParam === "exam"
       ? "exam"
@@ -750,7 +754,7 @@ export default function App() {
       : initPageParam === "g8-daily-teacher"
       ? "g8-daily-teacher"
       : "tool"
-  ); // home | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher | g8-daily | g8-daily-teacher
+  ); // home | homework | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher | g8-daily | g8-daily-teacher
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
@@ -779,11 +783,28 @@ export default function App() {
     </>
   );
 
+  if (page === "homework") return (
+    <>
+      <GlobalStyle />
+      <Suspense fallback={<PageLoading />}>
+        <HomeworkHub
+          onSwitchGrade={() => setPage("tool")}
+          onSwitchTutor={() => { setTutorPrefill(null); setPage("tutor"); }}
+          onGoExam={() => setPage("exam")}
+          onOpenLegacy={(target) => setPage(target)}
+        />
+      </Suspense>
+    </>
+  );
+
   if (page === "tool") return (
     <>
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
-        <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={(prefill) => { setTutorPrefill(prefill && prefill.image ? prefill : null); setPage("tutor"); }} />
+        <ParentView
+          onGoExam={() => setPage("exam")}
+          onSwitchTutor={(prefill) => { setTutorPrefill(prefill && prefill.image ? prefill : null); setPage("tutor"); }}
+        />
       </Suspense>
     </>
   );
@@ -792,7 +813,12 @@ export default function App() {
     <>
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
-        <TutorView onSwitchGrade={() => { setTutorPrefill(null); setPage("tool"); }} onGoExam={() => setPage("exam")} prefill={tutorPrefill} onConsumePrefill={() => setTutorPrefill(null)} />
+        <TutorView
+          onSwitchGrade={() => { setTutorPrefill(null); setPage("tool"); }}
+          onGoExam={() => setPage("exam")}
+          prefill={tutorPrefill}
+          onConsumePrefill={() => setTutorPrefill(null)}
+        />
       </Suspense>
     </>
   );
