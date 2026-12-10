@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { getSavedTeacherPassword, saveTeacherPassword, clearSavedTeacherPassword } from "./teacherAuth.js";
+import { compressImageFile, isLikelyImageFile } from "./utils/compressImage.js";
 
 const MathText = lazy(() => import("./components/MathText.jsx").then((m) => ({ default: m.MathText })));
 const TutorView = lazy(() => import("./tutor/TutorView.jsx"));
@@ -318,31 +319,7 @@ const getRecentNames = () => { try { const v = localStorage.getItem(RECENT_NAMES
 const addRecentName = (name) => { if (!name) return; try { let list = getRecentNames().filter(n => n !== name); list.unshift(name); if (list.length > 5) list = list.slice(0, 5); localStorage.setItem(RECENT_NAMES_KEY, JSON.stringify(list)); } catch (_) {} };
 
 function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取失败"));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("图片解析失败"));
-      img.onload = () => {
-        const isLandscape = img.width > img.height * 1.15; // 宽明显大于高，判定为横拍
-        const MAX = 900; // 单道题文字量不大，900px足够清晰识别，缩小可减少视觉token、提升推理速度
-        let w = img.width, h = img.height;
-        if (w > MAX || h > MAX) { if (w > h) { h = Math.round(h * MAX / w); w = MAX; } else { w = Math.round(w * MAX / h); h = MAX; } }
-        const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-        cv.getContext("2d").drawImage(img, 0, 0, w, h);
-        cv.toBlob((blob) => {
-          if (!blob) return reject(new Error("压缩失败"));
-          const r2 = new FileReader();
-          r2.onload = (e2) => { const full = e2.target.result; resolve({ data: full.split(",")[1], mediaType: "image/jpeg", preview: full, isLandscape }); };
-          r2.onerror = () => reject(new Error("读取失败"));
-          r2.readAsDataURL(blob);
-        }, "image/jpeg", 0.85);
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  return compressImageFile(file, { maxSide: 900, quality: 0.85 });
 }
 
 function parseResult(raw) {
@@ -498,7 +475,7 @@ function ParentView({ onGoExam, onSwitchTutor }) {
 
   useEffect(()=>{ const list=getRecentNames(); setRecentNames(list); if(list[0])setStudentName(list[0]); },[]);
 
-  const processFile=async(file)=>{ if(!file||!file.type.startsWith("image/")){setError("请上传图片文件");return;} setError("正在压缩图片..."); try{const c=await compressImage(file);setImage({data:c.data,mediaType:c.mediaType});setPreview(c.preview);setResult(null);setSaved(false);setError(c.isLandscape?"⚠️ 检测到这张照片是横着拍的，文字会变成竖排，AI容易看错数字。建议删除重拍：手机竖直拿、文字方向跟平时写字一样。":"");}catch(e){setError("图片处理失败："+e.message);} };
+  const processFile=async(file)=>{ if(!isLikelyImageFile(file)){setError("请上传图片文件");return;} setError("正在压缩图片..."); try{const c=await compressImage(file);setImage({data:c.data,mediaType:c.mediaType});setPreview(c.preview);setResult(null);setSaved(false);setError(c.isLandscape?"⚠️ 检测到这张照片是横着拍的，文字会变成竖排，AI容易看错数字。建议删除重拍：手机竖直拿、文字方向跟平时写字一样。":"");}catch(e){setError("图片处理失败："+e.message);} };
 
   const handleCheck=async()=>{ if(!image){setError("请先上传照片");return;} if(!studentName.trim()){setError("请先填写学生姓名（填一次后手机会自动记住，方便彭老师查看）");return;} setError("");setLoading(true);setResult(null);setSaved(false); setLoadingSec(0);
     let idx=0;setLoadingMsg(msgs[0]);

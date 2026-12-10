@@ -12,7 +12,8 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "jszip": "^3.10.1",
-    "dwml-ts": "^0.5.3"
+    "dwml-ts": "^0.5.3",
+    "heic2any": "^0.0.4"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.0.0",

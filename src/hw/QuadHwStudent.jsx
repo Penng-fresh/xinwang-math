@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { QUAD_HW_PACK_ID, QUAD_HW_DAYS, QUAD_HW_QUESTIONS, SKIP_REMINDER_LIST } from "./quadHwCatalog.js";
+import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
 
 const LazyMathBlock = lazy(() =>
   import("../components/MathText.jsx").then((m) => ({ default: m.MathBlock }))
@@ -25,50 +26,9 @@ function saveLocalProgress(map) {
   } catch (_) {}
 }
 
-// 压缩手写应用题照片：长边 1400px，一页两题也能看清公式小字与坐标轴
+// 压缩手写应用题照片：长边 1400px，一页两题也能看清公式小字与坐标轴（底层含低内存解码与 HEIC 自动转换）
 function compressHwImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取图片失败"));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("图片解析失败"));
-      img.onload = () => {
-        const MAX = 1400;
-        let w = img.width;
-        let h = img.height;
-        if (w > MAX || h > MAX) {
-          if (w > h) {
-            h = Math.round((h * MAX) / w);
-            w = MAX;
-          } else {
-            w = Math.round((w * MAX) / h);
-            h = MAX;
-          }
-        }
-        const cv = document.createElement("canvas");
-        cv.width = w;
-        cv.height = h;
-        cv.getContext("2d").drawImage(img, 0, 0, w, h);
-        cv.toBlob(
-          (blob) => {
-            if (!blob) return reject(new Error("图片压缩失败"));
-            const r2 = new FileReader();
-            r2.onload = (e2) => {
-              const full = e2.target.result;
-              resolve({ data: full.split(",")[1], mediaType: "image/jpeg", preview: full });
-            };
-            r2.onerror = () => reject(new Error("读取失败"));
-            r2.readAsDataURL(blob);
-          },
-          "image/jpeg",
-          0.8
-        );
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  return compressImageFile(file, { maxSide: 1400, quality: 0.8 });
 }
 
 const STATUS_META = {
@@ -196,7 +156,7 @@ export default function QuadHwStudent() {
   };
 
   const handleAddFiles = async (fileList) => {
-    const files = Array.from(fileList || []).filter((f) => f && f.type.startsWith("image/"));
+    const files = Array.from(fileList || []).filter((f) => isLikelyImageFile(f));
     if (files.length === 0) {
       setError("请选择图片文件");
       return;
@@ -206,7 +166,7 @@ export default function QuadHwStudent() {
       setError(`单次提交最多拍 ${MAX_UPLOAD_IMAGES} 张照片，如需更换请先点右上角 × 删除`);
       return;
     }
-    setError("正在压缩照片...");
+    setError("正在处理并压缩照片（如为手机高效格式会自动转换，请稍候）...");
     try {
       const added = [];
       for (const f of files.slice(0, slots)) {
@@ -221,7 +181,7 @@ export default function QuadHwStudent() {
   };
 
   const handlePickRevisionPhoto = async (file) => {
-    if (!file || !file.type.startsWith("image/")) return;
+    if (!isLikelyImageFile(file)) return;
     if (remainingPhotos <= 0) {
       setError("这次作业补拍次数已用完，可以直接打字追问或查看规范解答。");
       return;

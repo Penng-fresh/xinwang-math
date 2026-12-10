@@ -17,7 +17,7 @@ export const QUAD_HW_QUESTIONS = [
   { id: "d3_q1", day: 3, page: "P5", label: "例3", shortTitle: "双向隧道(含隔离带)", fullTitle: "第3天 · P5【例3】双向隧道货车通行（含0.4m隔离带）" },
   { id: "d3_q2", day: 3, page: "P6", label: "变式3", shortTitle: "竹篾罩子放两盘菜", fullTitle: "第3天 · P6【变式3】竹篾罩子放两盘菜" },
   { id: "d4_q1", day: 4, page: "P18", label: "作业10", shortTitle: "发石车飞越防御墙", fullTitle: "第4天 · P18【作业10】发石车飞越防御墙" },
-  { id: "d4_q2", day: 4, page: "P17", label: "作业7", shortTitle: "软弹玩具枪(平移)", fullTitle: "第4天 · P17【作业7】儿童软弹玩具枪（上下平移）" },
+  { id: "d4_q2", day: 4, page: "P16", label: "作业7", shortTitle: "软弹玩具枪(平移)", fullTitle: "第4天 · P16【作业7】儿童软弹玩具枪（上下平移）" },
   { id: "d5_q1", day: 5, page: "P11", label: "热身4", shortTitle: "无人机灭火(平移)", fullTitle: "第5天 · P11【热身4】无人机高层灭火（上下平移）" },
   { id: "d5_q2", day: 5, page: "P10", label: "作业6", shortTitle: "拱桥水位与行船", fullTitle: "第5天 · P10【作业6】拱桥水位上涨与行船" },
 ];

@@ -2,6 +2,7 @@
 // 支持按班次筛选每周作业包、记住班次与姓名、线上选填秒判 + 纸笔拍照 AI 批改（方式 A + 订正复查 + 追问 + 标给彭老师核实）
 
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
 
 const LazyMathText = lazy(() =>
   import("../components/MathText.jsx").then((m) => ({ default: m.MathText }))
@@ -23,48 +24,7 @@ const STATUS_META = {
 };
 
 function compressPhoto(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取图片失败"));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("图片解析失败"));
-      img.onload = () => {
-        const MAX = 1400;
-        let w = img.width;
-        let h = img.height;
-        if (w > MAX || h > MAX) {
-          if (w > h) {
-            h = Math.round((h * MAX) / w);
-            w = MAX;
-          } else {
-            w = Math.round((w * MAX) / h);
-            h = MAX;
-          }
-        }
-        const cv = document.createElement("canvas");
-        cv.width = w;
-        cv.height = h;
-        cv.getContext("2d").drawImage(img, 0, 0, w, h);
-        cv.toBlob(
-          (blob) => {
-            if (!blob) return reject(new Error("图片压缩失败"));
-            const r2 = new FileReader();
-            r2.onload = (e2) => {
-              const full = e2.target.result;
-              resolve({ data: full.split(",")[1], mediaType: "image/jpeg", preview: full });
-            };
-            r2.onerror = () => reject(new Error("读取失败"));
-            r2.readAsDataURL(blob);
-          },
-          "image/jpeg",
-          0.8
-        );
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  return compressImageFile(file, { maxSide: 1400, quality: 0.8 });
 }
 
 function getSavedName() {
@@ -282,7 +242,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
 
   // ── 选图/拍照 ──
   const handlePickPhotos = async (fileList) => {
-    const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+    const files = Array.from(fileList || []).filter((f) => isLikelyImageFile(f));
     if (files.length === 0) return;
     setActionErr("");
     const room = Math.max(0, MAX_UPLOAD_IMAGES - images.length);

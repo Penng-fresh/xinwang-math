@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { MathText, MathBlock } from "../components/MathText.jsx";
+import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
 
 const RECENT_NAMES_KEY = "recent_student_names";
 const getRecentNames = () => {
@@ -20,50 +21,9 @@ const addRecentName = (name) => {
   } catch (_) {}
 };
 
-// 压缩题目图片：最大边 1000px（保证几何字母与数字清晰，同时控制 Redis 体积）
+// 压缩题目图片：最大边 1000px（底层含低内存解码与 HEIC 自动转换）
 function compressTutorImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取图片失败"));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("图片解析失败"));
-      img.onload = () => {
-        const MAX = 1000;
-        let w = img.width;
-        let h = img.height;
-        if (w > MAX || h > MAX) {
-          if (w > h) {
-            h = Math.round((h * MAX) / w);
-            w = MAX;
-          } else {
-            w = Math.round((w * MAX) / h);
-            h = MAX;
-          }
-        }
-        const cv = document.createElement("canvas");
-        cv.width = w;
-        cv.height = h;
-        cv.getContext("2d").drawImage(img, 0, 0, w, h);
-        cv.toBlob(
-          (blob) => {
-            if (!blob) return reject(new Error("图片压缩失败"));
-            const r2 = new FileReader();
-            r2.onload = (e2) => {
-              const full = e2.target.result;
-              resolve({ data: full.split(",")[1], mediaType: "image/jpeg", preview: full });
-            };
-            r2.onerror = () => reject(new Error("读取失败"));
-            r2.readAsDataURL(blob);
-          },
-          "image/jpeg",
-          0.8
-        );
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+  return compressImageFile(file, { maxSide: 1000, quality: 0.8 });
 }
 
 const QUICK_PROMPTS = [
@@ -129,7 +89,7 @@ export default function TutorView({ onSwitchGrade, onGoExam, prefill, onConsumeP
   }, [messages.length, sending, revealing]);
 
   const processFile = async (file) => {
-    if (!file || !file.type.startsWith("image/")) {
+    if (!isLikelyImageFile(file)) {
       setError("请上传图片文件");
       return;
     }
