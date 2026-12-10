@@ -50,8 +50,26 @@ function renderInlineMath(text, keyPrefix = "m") {
       pieces.push(p);
       return;
     }
-    // 处理纯文本中的斜杠分数（如 5/3），同时清除残余孤立 $
-    const src = p.v.replace(/\$/g, "");
+    // 处理纯文本中的斜杠分数（如 5/3），清除残余孤立 $，并把模型偶尔裸写的 \times/\div 等 LaTeX 符号转为标准数学符号
+    const src = p.v
+      .replace(/\$/g, "")
+      .replace(/\\times(?![a-zA-Z])/g, "×")
+      .replace(/\\div(?![a-zA-Z])/g, "÷")
+      .replace(/\\cdot(?![a-zA-Z])/g, "·")
+      .replace(/\\pm(?![a-zA-Z])/g, "±")
+      .replace(/\\mp(?![a-zA-Z])/g, "∓")
+      .replace(/\\leq?(?![a-zA-Z])/g, "≤")
+      .replace(/\\geq?(?![a-zA-Z])/g, "≥")
+      .replace(/\\neq?(?![a-zA-Z])/g, "≠")
+      .replace(/\\approx(?![a-zA-Z])/g, "≈")
+      .replace(/\\because(?![a-zA-Z])/g, "∵")
+      .replace(/\\therefore(?![a-zA-Z])/g, "∴")
+      .replace(/\\angle(?![a-zA-Z])/g, "∠")
+      .replace(/\\triangle(?![a-zA-Z])/g, "△")
+      .replace(/\\perp(?![a-zA-Z])/g, "⊥")
+      .replace(/\\parallel(?![a-zA-Z])/g, "∥")
+      .replace(/\^\\circ(?![a-zA-Z])/g, "°")
+      .replace(/\\circ(?![a-zA-Z])/g, "°");
     const RE = /(\d{1,3})\s*\/\s*(\d{1,3})/g;
     let l = 0;
     let mm;
