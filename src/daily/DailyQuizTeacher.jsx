@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { MathText } from "../components/MathText.jsx";
+import { getSavedTeacherPassword, saveTeacherPassword, clearSavedTeacherPassword } from "../teacherAuth.js";
 
 const PACK_ID = "g8-eq-w1";
 
@@ -18,9 +19,10 @@ function fmtDuration(sec) {
 }
 
 export default function DailyQuizTeacher({ initialPassword = "" }) {
-  const [password, setPassword] = useState(initialPassword || "");
+  const initPw = initialPassword || getSavedTeacherPassword();
+  const [password, setPassword] = useState(initPw);
   const [pwInput, setPwInput] = useState("");
-  const [authed, setAuthed] = useState(Boolean(initialPassword));
+  const [authed, setAuthed] = useState(Boolean(initPw));
   const [authErr, setAuthErr] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -54,11 +56,14 @@ export default function DailyQuizTeacher({ initialPassword = "" }) {
       const res = await fetch(`/api/tutor?${qs.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 || res.status === 403) {
+        clearSavedTeacherPassword();
+        setPassword("");
         setAuthed(false);
         setAuthErr(data.error || "密码错误，请重试");
         return;
       }
       if (!res.ok) throw new Error(data.error || "加载后台失败");
+      saveTeacherPassword(pw);
       setPassword(pw);
       setAuthed(true);
       setToday(data.today || "");
@@ -72,8 +77,9 @@ export default function DailyQuizTeacher({ initialPassword = "" }) {
   };
 
   useEffect(() => {
-    if (initialPassword) {
-      loadData(initialPassword);
+    const usePw = initialPassword || getSavedTeacherPassword();
+    if (usePw) {
+      loadData(usePw);
     }
   }, [initialPassword]);
 

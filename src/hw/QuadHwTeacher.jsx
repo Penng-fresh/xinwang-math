@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { MathBlock } from "../components/MathText.jsx";
 import SheetImageViewer from "../exam/SheetImageViewer.jsx";
 import { QUAD_HW_PACK_ID, QUAD_HW_QUESTIONS } from "./quadHwCatalog.js";
+import { getSavedTeacherPassword, saveTeacherPassword, clearSavedTeacherPassword } from "../teacherAuth.js";
 
 function fmtTime(ts) {
   if (!ts) return "";
@@ -17,7 +18,7 @@ const CELL_STYLE = {
 };
 
 export default function QuadHwTeacher({ initialPassword = "" }) {
-  const [password, setPassword] = useState(initialPassword);
+  const [password, setPassword] = useState(() => initialPassword || getSavedTeacherPassword());
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
@@ -48,6 +49,12 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
         `/api/tutor?scope=hw&packId=${encodeURIComponent(QUAD_HW_PACK_ID)}&password=${encodeURIComponent(usePw)}`
       );
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401 || res.status === 403) {
+        clearSavedTeacherPassword();
+        setPassword("");
+        setPwError(data.error || "登录已失效，请重新输入密码");
+        return;
+      }
       if (!res.ok || data.error) {
         throw new Error(data.error || "加载作业统计失败");
       }
@@ -75,6 +82,7 @@ export default function QuadHwTeacher({ initialPassword = "" }) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
+        saveTeacherPassword(pwInput);
         setPassword(pwInput);
         setPwInput("");
       } else {

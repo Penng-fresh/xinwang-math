@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
+import { getSavedTeacherPassword, saveTeacherPassword, clearSavedTeacherPassword } from "./teacherAuth.js";
 
 const MathText = lazy(() => import("./components/MathText.jsx").then((m) => ({ default: m.MathText })));
 const TutorView = lazy(() => import("./tutor/TutorView.jsx"));
@@ -635,7 +636,7 @@ function ParentView({ onGoExam, onSwitchTutor }) {
   );
 }
 
-function TeacherView({ onLogout, password }) {
+function TeacherView({ onLogout, onAuthInvalid, password }) {
   const [list,setList]=useState([]);
   const [selected,setSelected]=useState(null);
   const [detail,setDetail]=useState(null);
@@ -648,6 +649,7 @@ function TeacherView({ onLogout, password }) {
     try{
       const r=await fetch("/api/submissions?password="+encodeURIComponent(password));
       const d=await r.json().catch(()=>({}));
+      if(r.status===401||r.status===403){onAuthInvalid?.(d?.error||"登录已失效，请重新输入密码");return;}
       if(!r.ok){setListError(d?.error||"读取失败");setList([]);return;}
       setList(d.value||[]);
     }catch(_){setListError("网络请求失败，请检查网络后重试");setList([]);}
@@ -729,10 +731,13 @@ function TeacherView({ onLogout, password }) {
 //  主入口 - 路由控制
 // ══════════════════════════════════════════════════
 export default function App() {
-  // 读取 URL 参数：?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher 为独立试跑作业链接
+  // 读取 URL 参数：?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
   const initPageParam = new URLSearchParams(location.search).get("page");
+  const initSavedPw = getSavedTeacherPassword();
   const [page, setPage] = useState(
-    initPageParam === "exam"
+    initPageParam === "teacher"
+      ? (initSavedPw ? "teacher" : "login")
+      : initPageParam === "exam"
       ? "exam"
       : initPageParam === "tutor"
       ? "tutor"
@@ -749,7 +754,7 @@ export default function App() {
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
-  const [teacherPassword, setTeacherPassword] = useState(""); // 登录成功后保存，用于后续调用 /api/submissions 读取云端数据
+  const [teacherPassword, setTeacherPassword] = useState(initSavedPw); // 登录成功后保存（并持久化到当前浏览器 localStorage），用于后续调用云端接口
   const [tutorPrefill, setTutorPrefill] = useState(null);
 
   const handleLogin = async () => {
@@ -758,7 +763,7 @@ export default function App() {
     try {
       const res = await fetch("/api/teacher-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwInput }) });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) { setTeacherPassword(pwInput); setPage("teacher"); setPwInput(""); setPwError(""); }
+      if (res.ok && data.ok) { saveTeacherPassword(pwInput); setTeacherPassword(pwInput); setPage("teacher"); setPwInput(""); setPwError(""); }
       else { setPwError(data.error || "密码错误，请重试"); }
     } catch (e) {
       setPwError("登录请求失败，请检查网络后重试");
@@ -771,7 +776,6 @@ export default function App() {
     <>
       <GlobalStyle />
       <HomePage onGoTool={() => setPage("tool")} />
-      <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
     </>
   );
 
@@ -781,7 +785,6 @@ export default function App() {
       <Suspense fallback={<PageLoading />}>
         <ParentView onGoExam={() => setPage("exam")} onSwitchTutor={(prefill) => { setTutorPrefill(prefill && prefill.image ? prefill : null); setPage("tutor"); }} />
       </Suspense>
-      <button onClick={() => setPage("login")} style={{ position: "fixed", bottom: 24, right: 24, background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "8px 16px", fontSize: 12, cursor: "pointer", zIndex: 99 }}>教师后台</button>
     </>
   );
 
@@ -789,7 +792,7 @@ export default function App() {
     <>
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
-        <TutorView onSwitchGrade={() => { setTutorPrefill(null); setPage("tool"); }} onGoExam={() => setPage("exam")} onGoTeacher={() => setPage("login")} prefill={tutorPrefill} onConsumePrefill={() => setTutorPrefill(null)} />
+        <TutorView onSwitchGrade={() => { setTutorPrefill(null); setPage("tool"); }} onGoExam={() => setPage("exam")} prefill={tutorPrefill} onConsumePrefill={() => setTutorPrefill(null)} />
       </Suspense>
     </>
   );
@@ -843,7 +846,7 @@ export default function App() {
     </>
   );
 
-  if (page === "teacher") return <><GlobalStyle /><Suspense fallback={<PageLoading />}><TeacherView password={teacherPassword} onLogout={() => { setTeacherPassword(""); setPage("tool"); }} /></Suspense></>;
+  if (page === "teacher") return <><GlobalStyle /><Suspense fallback={<PageLoading />}><TeacherView password={teacherPassword} onLogout={() => { clearSavedTeacherPassword(); setTeacherPassword(""); setPage("tool"); }} onAuthInvalid={(msg) => { clearSavedTeacherPassword(); setTeacherPassword(""); setPwError(msg || "登录已失效，请重新输入密码"); setPage("login"); }} /></Suspense></>;
 
   if (page === "login") return (
     <div style={{ minHeight: "100vh", background: "#f5f0e8", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" }}>

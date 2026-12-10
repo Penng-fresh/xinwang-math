@@ -72,7 +72,7 @@ const QUICK_PROMPTS = [
   "不太会列式，再给一点提示",
 ];
 
-export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher, prefill, onConsumePrefill }) {
+export default function TutorView({ onSwitchGrade, onGoExam, prefill, onConsumePrefill }) {
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [studentName, setStudentName] = useState("");
@@ -659,16 +659,6 @@ export default function TutorView({ onSwitchGrade, onGoExam, onGoTeacher, prefil
               style={{ width: "100%", background: "transparent", color: "#6a5a40", border: "1px solid #c8b898", borderRadius: 10, padding: 11, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}
             >
               换一道新题
-            </button>
-          </div>
-        )}
-        {onGoTeacher && (
-          <div style={{ textAlign: "right", marginTop: 18 }}>
-            <button
-              onClick={onGoTeacher}
-              style={{ background: "rgba(42,34,24,0.85)", color: "#c0b090", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 20, padding: "7px 15px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
-            >
-              教师后台
             </button>
           </div>
         )}
