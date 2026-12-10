@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { MathText, MathBlock } from "../components/MathText.jsx";
+import SheetImageViewer from "../exam/SheetImageViewer.jsx";
 
 function fmtTime(ts) {
   if (!ts) return "";
@@ -24,7 +25,7 @@ export default function TutorInbox({ password }) {
   const [selected, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [zoomImg, setZoomImg] = useState("");
+  const [viewer, setViewer] = useState(null);
 
   const loadList = async () => {
     setLoading(true);
@@ -231,11 +232,17 @@ export default function TutorInbox({ password }) {
                       {/* 原题照片 */}
                       {detail.thumbnail && (
                         <div style={{ marginBottom: 14 }}>
-                          <div style={{ fontSize: 11, color: "#8a7a5a", marginBottom: 6 }}>原题照片（点击可放大查看）</div>
+                          <div style={{ fontSize: 11, color: "#8a7a5a", marginBottom: 6 }}>原题照片（点击全屏放大/旋转查看）</div>
                           <img
                             src={detail.thumbnail}
                             alt="原题照片"
-                            onClick={() => setZoomImg(detail.thumbnail)}
+                            onClick={() =>
+                              setViewer({
+                                items: [{ dataUrl: detail.thumbnail, label: `${detail.studentName || "学生"} · 原题照片` }],
+                                index: 0,
+                                title: `${detail.studentName || "学生"} · 原题照片`,
+                              })
+                            }
                             style={{ maxWidth: "100%", maxHeight: 240, borderRadius: 8, border: "1px solid #d8c8a0", objectFit: "contain", display: "block", cursor: "zoom-in", background: "#2a2218" }}
                           />
                         </div>
@@ -300,14 +307,14 @@ export default function TutorInbox({ password }) {
         })
       )}
 
-      {/* 原图放大灯箱 */}
-      {zoomImg && (
-        <div
-          onClick={() => setZoomImg("")}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, cursor: "zoom-out" }}
-        >
-          <img src={zoomImg} alt="放大查看" style={{ maxWidth: "100%", maxHeight: "92vh", borderRadius: 8, objectFit: "contain" }} />
-        </div>
+      {/* 全屏缩放与旋转看图器 */}
+      {viewer && (
+        <SheetImageViewer
+          items={viewer.items}
+          index={viewer.index}
+          title={viewer.title}
+          onClose={() => setViewer(null)}
+        />
       )}
     </div>
   );

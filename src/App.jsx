@@ -16,6 +16,7 @@ const DailyQuizStudent = lazy(() => import("./daily/DailyQuizStudent.jsx"));
 const DailyQuizTeacher = lazy(() => import("./daily/DailyQuizTeacher.jsx"));
 const HomeworkHub = lazy(() => import("./hw/HomeworkHub.jsx"));
 const HomeworkManager = lazy(() => import("./hw/HomeworkManager.jsx"));
+const SheetImageViewer = lazy(() => import("./exam/SheetImageViewer.jsx"));
 
 const PageLoading = () => (
   <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" }}>
@@ -621,6 +622,7 @@ function TeacherView({ onLogout, onAuthInvalid, password }) {
   const [detail,setDetail]=useState(null);
   const [loadingDetail,setLoadingDetail]=useState(false);
   const [listError,setListError]=useState("");
+  const [viewer,setViewer]=useState(null);
   const [tab,setTab]=useState("subs"); // subs=作业批改 | roster=学生名单 | exam=考试 | sheets=答题卡
   useEffect(()=>{loadList();},[]);
   const loadList=async()=>{
@@ -691,7 +693,7 @@ function TeacherView({ onLogout, onAuthInvalid, password }) {
             {selected===item.id&&(<div style={{margin:"-2px 8px 8px",background:"#fffdf8",border:"1px solid #e8d0a0",borderTop:"none",borderRadius:"0 0 12px 12px",padding:16}}>
               {loadingDetail&&<div style={{textAlign:"center",padding:20,color:"#8a7a5a",fontSize:13}}>加载中...</div>}
               {detail&&(<div>
-                {detail.thumbnail&&(<div style={{marginBottom:14}}><div style={{fontSize:10,letterSpacing:3,color:"#8a7a5a",marginBottom:8}}>提交照片</div><img src={detail.thumbnail} alt="作业照片" style={{maxWidth:"100%",borderRadius:8,border:"1px solid #d8c8a0",maxHeight:220,objectFit:"contain",display:"block"}}/></div>)}
+                {detail.thumbnail&&(<div style={{marginBottom:14}}><div style={{fontSize:10,letterSpacing:3,color:"#8a7a5a",marginBottom:8}}>提交照片（点击全屏放大/旋转）</div><img src={detail.thumbnail} alt="作业照片" onClick={()=>setViewer({items:[{dataUrl:detail.thumbnail,label:`${detail.studentName||item.studentName||"学生"} · 作业照片`}],index:0,title:`${detail.studentName||item.studentName||"学生"} · 作业照片`})} style={{maxWidth:"100%",borderRadius:8,border:"1px solid #d8c8a0",maxHeight:220,objectFit:"contain",display:"block",cursor:"zoom-in"}}/></div>)}
                 {Array.isArray(detail.problems)?detail.problems.map((p,i)=>(<div key={i} style={{marginBottom:16}}>
                   {detail.problems.length>1&&(<div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}><div style={{width:22,height:22,borderRadius:"50%",background:"#2a2218",display:"flex",alignItems:"center",justifyContent:"center",color:"#f0e8d0",fontSize:11,fontWeight:700}}>{i+1}</div><div style={{height:"0.5px",flex:1,background:"#e0d0b0"}}/></div>)}
                   <ResultPanel result={p} defaultRevealSuggestion={true}/>
@@ -702,6 +704,7 @@ function TeacherView({ onLogout, onAuthInvalid, password }) {
         })}
         </>}
       </div>
+      {viewer&&(<Suspense fallback={null}><SheetImageViewer items={viewer.items} index={viewer.index} title={viewer.title} onClose={()=>setViewer(null)}/></Suspense>)}
     </div>
   );
 }
