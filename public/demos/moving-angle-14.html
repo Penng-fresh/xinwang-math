@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>第 14 课 · 动角进阶交互演示（例 3 &amp; 例 4）</title>
+<style>
+  :root {
+    --bg: #f4f7fb;
+    --card: #ffffff;
+    --navy: #1f4e79;
+    --navy-light: #e8f1fa;
+    --border: #d7e2ee;
+    --text: #1e293b;
+    --muted: #5b6b7f;
+    --red: #d9383a;
+    --red-soft: #fdecec;
+    --green: #147a4c;
+    --green-soft: #e6f6ee;
+    --orange: #c96a0b;
+    --orange-soft: #fef3e6;
+    --purple: #6b3fa0;
+    --blue: #2563eb;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  .app {
+    max-width: 1260px;
+    margin: 0 auto;
+    padding: 16px 20px 26px;
+  }
+
+  /* Header & Tabs */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .title-block h1 {
+    margin: 0;
+    font-size: 22px;
+    color: var(--navy);
+    letter-spacing: 0.5px;
+  }
+  .title-block p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .tabs {
+    display: flex;
+    gap: 8px;
+    background: #e2ebf5;
+    padding: 5px;
+    border-radius: 10px;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--navy);
+    font-size: 15px;
+    font-weight: 700;
+    padding: 9px 18px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { background: rgba(255,255,255,0.6); }
+  .tab-btn.active {
+    background: var(--navy);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(31,78,121,0.28);
+  }
+
+  /* Main Layout */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .stem-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 5px solid var(--navy);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    font-size: 15px;
+  }
+  .stem-card strong { color: var(--navy); }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  }
+
+  /* Canvas Stage */
+  .stage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    min-height: 34px;
+  }
+  .time-readout {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--navy);
+    font-variant-numeric: tabular-nums;
+  }
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    background: var(--navy-light);
+    color: var(--navy);
+    transition: all 0.15s ease;
+  }
+  .status-badge.hit {
+    background: var(--green-soft);
+    color: var(--green);
+    border: 1px solid #8fd3b3;
+  }
+  .status-badge.warn {
+    background: var(--orange-soft);
+    color: var(--orange);
+    border: 1px solid #f5c08a;
+  }
+
+  canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: #ffffff;
+    border: 1px solid #e5edf5;
+    border-radius: 10px;
+  }
+
+  /* Controls */
+  .controls {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slider-row input[type="range"] {
+    flex: 1;
+    height: 8px;
+    accent-color: var(--navy);
+    cursor: pointer;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  button.ctrl {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  button.ctrl:hover { background: var(--navy-light); border-color: #9ec0e0; }
+  button.ctrl.primary {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+  }
+  button.ctrl.primary:hover { background: #173d60; }
+  button.ctrl.active-speed {
+    background: var(--navy-light);
+    color: var(--navy);
+    border-color: var(--navy);
+  }
+
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding-top: 4px;
+  }
+  .preset-btn {
+    border: 1px solid #bfd4e8;
+    background: #f6faff;
+    color: var(--navy);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .preset-btn:hover { background: #e3effb; }
+  .preset-btn.key-sol {
+    border-color: #82cca8;
+    background: var(--green-soft);
+    color: var(--green);
+  }
+  .preset-btn.key-sol:hover { background: #d3f0e2; }
+  .preset-btn.key-turn {
+    border-color: #f0bc84;
+    background: var(--orange-soft);
+    color: var(--orange);
+  }
+
+  /* Side Info Card */
+  .side-section {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .side-section:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+  .side-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--navy);
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .metric-box {
+    background: #f8fafd;
+    border: 1px solid #e2eaf3;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .metric-box.highlight {
+    background: var(--green-soft);
+    border-color: #8fd3b3;
+  }
+  .metric-label {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .metric-val {
+    font-size: 19px;
+    font-weight: 800;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-box.highlight .metric-val { color: var(--green); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 18px;
+    height: 4px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  .swatch.dashed {
+    background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px);
+    height: 3px;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f4f8fc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .toggle-row label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .toggle-row input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--navy);
+    cursor: pointer;
+  }
+
+  .formula-box {
+    background: #fbfdff;
+    border: 1px solid #dce6f2;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.75;
+  }
+  .formula-box.hidden { display: none; }
+  .formula-line { margin: 2px 0; }
+  .eq-active {
+    background: #eef6ff;
+    border-left: 3px solid var(--navy);
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin: 6px 0;
+    font-weight: 700;
+  }
+  .tip-note {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+  .kbd-hint {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="title-block">
+      <h1>2026 秋季初一数学 · 第 14 课动角交互演示</h1>
+      <p>拖动时间滑块或点击下方关键时刻按钮，直观观察射线越界翻面、反向延长线平分与转圈相遇</p>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="ex3">例 3 · 三角板旋转一周</button>
+      <button class="tab-btn" data-tab="ex4">例 4 · 直线 ON 平分 ∠AOM</button>
+    </div>
+  </div>
+
+  <!-- ==================== 例 3 ==================== -->
+  <section id="panel-ex3" class="panel active">
+    <div class="stem-card">
+      <strong>【例 3】</strong>含 30°、60° 角的直角三角板 ABC（∠BAC = 30°，∠ACB = 90°），斜边 AB 初始与直线 MN 重合（A 在直线上，B 在 AN 侧）。三角板绕点 A 按每秒 <strong>10° 逆时针旋转一周</strong>（0 ≤ t ≤ 36），射线 <strong>AD 始终平分 ∠CAM</strong>。重点观察：(2) ∠BAD = 90°（MN 上方）；(3) <strong>AB 平分 ∠DAN</strong>（上方 t = 7 与<strong>下方 t = 31</strong>）。
+    </div>
+
+    <div class="workspace">
+      <div class="card">
+        <div class="stage-header">
+          <div class="time-readout" id="ex3-time">t = 0.00 秒</div>
+          <div class="status-badge" id="ex3-badge">初始位置（AB 与 AN 重合）</div>
+        </div>
+        <canvas id="canvas-ex3" width="760" height="540"></canvas>
+
+        <div class="controls">
+          <div class="slider-row">
+            <span style="font-weight:700;color:var(--navy);min-width:34px;">0 s</span>
+            <input type="range" id="ex3-slider" min="0" max="36" step="0.05" value="0" />
+            <span style="font-weight:700;color:var(--navy);min-width:40px;text-align:right;">36 s</span>
+          </div>
+          <div class="btn-row">
+            <button class="ctrl primary" id="ex3-play">▶ 播放动画</button>
+            <button class="ctrl" id="ex3-prev" style="border-color:#9ec0e0;color:var(--navy);background:#f4f9ff;">◀ −1 秒</button>
+            <button class="ctrl" id="ex3-next" style="border-color:#9ec0e0;color:var(--navy);background:#f4f9ff;">+1 秒 ▶</button>
+            <button class="ctrl" id="ex3-reset">↺ 归零</button>
+            <span style="font-size:13px;color:var(--muted);margin-left:4px;">倍速：</span>
+            <button class="ctrl ex3-spd" data-spd="0.35">慢速</button>
+            <button class="ctrl ex3-spd active-speed" data-spd="1">正常</button>
+            <button class="ctrl ex3-spd" data-spd="2">快速</button>
+          </div>
+          <div class="presets">
+            <button class="preset-btn" data-ex3-t="0">t = 0（初始）</button>
+            <button class="preset-btn key-sol" data-ex3-t="3">t = 3（第2问 ∠BAD=90°）</button>
+            <button class="preset-btn key-sol" data-ex3-t="7">t = 7（第3问 上方平分①）</button>
+            <button class="preset-btn key-turn" data-ex3-t="15">t = 15（AC 跨过 AM 翻面）</button>
+            <button class="preset-btn key-turn" data-ex3-t="18">t = 18（AB 转到 MN 下方）</button>
+            <button class="preset-btn key-sol" data-ex3-t="31">t = 31（第3问 下方平分②）</button>
+            <button class="preset-btn key-turn" data-ex3-t="33">t = 33（AC 回到 AN）</button>
+          </div>
+          <div class="kbd-hint">快捷键：空格键 播放/暂停，← / → 方向键逐秒切换（按住 Shift 微调 0.25 秒）</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="side-section">
+          <div class="side-title">实时角度监测</div>
+          <div class="metrics">
+            <div class="metric-box" id="ex3-box-nab">
+              <div class="metric-label">∠NAB（AB 与 AN 夹角）</div>
+              <div class="metric-val" id="ex3-val-nab">0.0°</div>
+            </div>
+            <div class="metric-box" id="ex3-box-bad">
+              <div class="metric-label">∠BAD（AB 与 AD 夹角）</div>
+              <div class="metric-val" id="ex3-val-bad">105.0°</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">∠CAM（被 AD 平分的角）</div>
+              <div class="metric-val" id="ex3-val-cam">150.0°</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">∠CAD = ∠DAM（半角）</div>
+              <div class="metric-val" id="ex3-val-cad">75.0°</div>
+            </div>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background:#1f4e79;"></span>三角板 ABC</span>
+            <span class="legend-item"><span class="swatch" style="background:#d9383a;"></span>射线 AB（关键角平分候选）</span>
+            <span class="legend-item"><span class="swatch" style="background:#147a4c;"></span>射线 AD（平分 ∠CAM）</span>
+          </div>
+        </div>
+
+        <div class="side-section">
+          <div class="toggle-row">
+            <label>
+              <span>显示代数表达式与当前分段提示</span>
+              <input type="checkbox" id="ex3-show-math" />
+            </label>
+          </div>
+          <div id="ex3-math-box" class="formula-box hidden">
+            <div id="ex3-phase-desc" class="eq-active"></div>
+            <div id="ex3-phase-eq"></div>
+            <div class="tip-note">教学提醒：先关掉本栏，拖滑块到 t = 15 → 31，让学生亲眼看见 AD 翻到直线 MN 下方后，AB 在 t = 31 再次把 ∠DAN 分成两个 50°；再勾开对照方程。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 例 4 ==================== -->
+  <section id="panel-ex4" class="panel">
+    <div class="stem-card">
+      <strong>【例 4】</strong>已知 ∠AOB = 40°，OC 在 ∠AOB 外部（OA 上方）且 ∠AOC = 20°。射线 <strong>OM</strong> 从 OA 出发顺时针 <strong>1°/s</strong>，射线 <strong>ON</strong> 从 OC 出发顺时针 <strong>10°/s</strong>，当 OM 到达 OB（<strong>t = 40 秒</strong>）时停止。<strong>(1) 射线 ON 平分 ∠AOM</strong>（2 个解：40/19、40）；<strong>(2) 射线 ON 所在的直线平分 ∠AOM</strong>（勾选反向延长线，补上 400/19）。
+    </div>
+
+    <div class="workspace">
+      <div class="card">
+        <div class="stage-header">
+          <div class="time-readout" id="ex4-time">t = 0.00 秒</div>
+          <div class="status-badge" id="ex4-badge">初始位置（OM 在 OA，ON 在 OC）</div>
+        </div>
+        <canvas id="canvas-ex4" width="760" height="540"></canvas>
+
+        <div class="controls">
+          <div class="slider-row">
+            <span style="font-weight:700;color:var(--navy);min-width:34px;">0 s</span>
+            <input type="range" id="ex4-slider" min="0" max="40" step="0.02" value="0" />
+            <span style="font-weight:700;color:var(--navy);min-width:40px;text-align:right;">40 s</span>
+          </div>
+          <div class="btn-row">
+            <button class="ctrl primary" id="ex4-play">▶ 播放动画</button>
+            <button class="ctrl" id="ex4-prev" style="border-color:#9ec0e0;color:var(--navy);background:#f4f9ff;">◀ −1 秒</button>
+            <button class="ctrl" id="ex4-next" style="border-color:#9ec0e0;color:var(--navy);background:#f4f9ff;">+1 秒 ▶</button>
+            <button class="ctrl" id="ex4-reset">↺ 归零</button>
+            <span style="font-size:13px;color:var(--muted);margin-left:4px;">倍速：</span>
+            <button class="ctrl ex4-spd" data-spd="0.3">慢速</button>
+            <button class="ctrl ex4-spd active-speed" data-spd="1">正常</button>
+            <button class="ctrl ex4-spd" data-spd="2">快速</button>
+            <label style="margin-left:auto;font-size:13px;font-weight:700;color:var(--red);display:inline-flex;align-items:center;gap:5px;cursor:pointer;background:var(--red-soft);padding:5px 10px;border-radius:8px;border:1px solid #f3b5b6;">
+              <input type="checkbox" id="ex4-show-rev" style="accent-color:var(--red);" />
+              显示反向延长线（切换到第 (2) 问）
+            </label>
+            <label style="font-size:13px;font-weight:700;color:var(--navy);display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+              <input type="checkbox" id="ex4-zoom" checked style="accent-color:var(--navy);" />
+              局部放大镜
+            </label>
+          </div>
+          <div class="presets">
+            <button class="preset-btn" data-ex4-t="0">t = 0（初始）</button>
+            <button class="preset-btn key-sol" data-ex4-t="2.1052631579">(1) t = 40/19 ≈ 2.11s（首次平分）</button>
+            <button class="preset-btn key-turn" id="ex4-btn-rev" data-ex4-t="21.0526315789" style="display:none;">(2) t = 400/19 ≈ 21.05s（反向延长线）</button>
+            <button class="preset-btn key-sol" data-ex4-t="40">(1) t = 40s（转满一圈终点）</button>
+          </div>
+          <div class="kbd-hint">快捷键：空格键 播放/暂停，← / → 方向键逐秒切换（按住 Shift 微调 0.1 秒）</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="side-section">
+          <div class="side-title">0 线法坐标实时读数（以 OA 为 0°，顺时针为正）</div>
+          <div class="metrics">
+            <div class="metric-box">
+              <div class="metric-label">OM 位置（= t°）</div>
+              <div class="metric-val" id="ex4-val-om">0.00°</div>
+            </div>
+            <div class="metric-box" id="ex4-box-mid">
+              <div class="metric-label">∠AOM 平分线（= t/2°）</div>
+              <div class="metric-val" id="ex4-val-mid">0.00°</div>
+            </div>
+            <div class="metric-box" id="ex4-box-on">
+              <div class="metric-label">ON 累计位置（-20+10t）</div>
+              <div class="metric-val" id="ex4-val-on">-20.00°</div>
+            </div>
+            <div class="metric-box" id="ex4-box-line">
+              <div class="metric-label" id="ex4-diff-label">射线 ON 与平分线夹角</div>
+              <div class="metric-val" id="ex4-val-diff">20.00°</div>
+            </div>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background:#2563eb;"></span>射线 OM（1°/s）</span>
+            <span class="legend-item"><span class="swatch dashed" style="color:#147a4c;"></span>∠AOM 平分线</span>
+            <span class="legend-item"><span class="swatch" style="background:#d9383a;"></span>正向射线 ON（10°/s）</span>
+            <span class="legend-item"><span class="swatch dashed" style="color:#d9383a;"></span>ON 反向延长线</span>
+          </div>
+        </div>
+
+        <div class="side-section">
+          <div class="toggle-row">
+            <label>
+              <span>显示“0 线法”三个方程与解</span>
+              <input type="checkbox" id="ex4-show-math" />
+            </label>
+          </div>
+          <div id="ex4-math-box" class="formula-box hidden">
+            <div class="formula-line">基准：以 <strong>OA 为 0° 线</strong>，顺时针为正方向（0 &lt; t ≤ 40）：</div>
+            <div class="formula-line">• OM = t°，∠AOM 角平分线 = <strong>t/2 °</strong></div>
+            <div class="formula-line">• ON = <strong>(-20 + 10t)°</strong>，每多转 180°（含反向延长线）就可能平分一次</div>
+            <div id="ex4-eq-1" class="formula-line">(1) 首次正向：-20 + 10t = t/2 ⇒ <strong>t = 40/19 ≈ 2.11</strong></div>
+            <div id="ex4-eq-3" class="formula-line">(1) 转满一周：-20 + 10t - 360 = t/2 ⇒ <strong>t = 40</strong>（压终点）</div>
+            <div id="ex4-eq-2" class="formula-line" style="display:none;">(2) 反向延长线：-20 + 10t - 180 = t/2 ⇒ <strong>t = 400/19 ≈ 21.05</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const DEG = Math.PI / 180;
+  let activeTab = 'ex3';
+
+  // Tab switching
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.tab;
+      tabBtns.forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panel-' + activeTab).classList.add('active');
+      if (activeTab === 'ex3') { ex4.playing = false; updatePlayBtn('ex4'); drawEx3(); }
+      else { ex3.playing = false; updatePlayBtn('ex3'); drawEx4(); }
+    });
+  });
+
+  // Helper drawing functions (math angle: 0 = right, CCW positive)
+  function pt(cx, cy, r, deg) {
+    return {
+      x: cx + r * Math.cos(deg * DEG),
+      y: cy - r * Math.sin(deg * DEG)
+    };
+  }
+
+  function drawRay(ctx, cx, cy, len, deg, color, width, dashed = false, arrow = false) {
+    const p = pt(cx, cy, len, deg);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    if (dashed) ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (arrow) {
+      const aLen = 11;
+      const a1 = pt(p.x, p.y, aLen, deg + 155);
+      const a2 = pt(p.x, p.y, aLen, deg - 155);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(a1.x, a1.y);
+      ctx.lineTo(a2.x, a2.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    return p;
+  }
+
+  // Draw small CCW arc from startDeg to endDeg (both in math degrees, endDeg >= startDeg)
+  function drawAngleArc(ctx, cx, cy, r, startDeg, endDeg, stroke, fill, lineWidth = 2.2) {
+    let s = startDeg, e = endDeg;
+    if (e < s) [s, e] = [e, s];
+    ctx.save();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, -s * DEG, -e * DEG, true);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -s * DEG, -e * DEG, true);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawLabel(ctx, text, x, y, color = '#1e293b', font = 'bold 17px "Times New Roman", "Microsoft YaHei", serif') {
+    ctx.save();
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  function drawRightAngleMark(ctx, vx, vy, deg1, deg2, size, color) {
+    const u1 = { x: Math.cos(deg1 * DEG) * size, y: -Math.sin(deg1 * DEG) * size };
+    const u2 = { x: Math.cos(deg2 * DEG) * size, y: -Math.sin(deg2 * DEG) * size };
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(vx + u1.x, vy + u1.y);
+    ctx.lineTo(vx + u1.x + u2.x, vy + u1.y + u2.y);
+    ctx.lineTo(vx + u2.x, vy + u2.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 例 3 STATE & RENDER
+  // =========================================================================
+  const ex3 = {
+    t: 0,
+    playing: false,
+    speed: 1, // 1 = 3 deg-seconds per real second -> 3.0 s/s
+    canvas: document.getElementById('canvas-ex3'),
+    slider: document.getElementById('ex3-slider'),
+    timeEl: document.getElementById('ex3-time'),
+    badgeEl: document.getElementById('ex3-badge'),
+    valNab: document.getElementById('ex3-val-nab'),
+    valBad: document.getElementById('ex3-val-bad'),
+    valCam: document.getElementById('ex3-val-cam'),
+    valCad: document.getElementById('ex3-val-cad'),
+    boxNab: document.getElementById('ex3-box-nab'),
+    boxBad: document.getElementById('ex3-box-bad'),
+    showMath: document.getElementById('ex3-show-math'),
+    mathBox: document.getElementById('ex3-math-box'),
+    phaseDesc: document.getElementById('ex3-phase-desc'),
+    phaseEq: document.getElementById('ex3-phase-eq')
+  };
+
+  function getEx3Angles(t) {
+    const thetaB = 10 * t; // 0 .. 360
+    const thetaC = 10 * t + 30; // 30 .. 390
+    let cam, cad, thetaD, sideAD;
+    if (t < 15 - 1e-6) {
+      cam = 150 - 10 * t;
+      cad = cam / 2;
+      thetaD = 105 + 5 * t; // 105 .. 180 (upper)
+      sideAD = 'upper';
+    } else if (Math.abs(t - 15) <= 1e-6) {
+      cam = 0;
+      cad = 0;
+      thetaD = 180;
+      sideAD = 'boundary15';
+    } else if (t < 33 - 1e-6) {
+      cam = 10 * t - 150;
+      cad = cam / 2;
+      thetaD = 105 + 5 * t; // 180 .. 270 (lower)
+      sideAD = 'lower';
+    } else if (Math.abs(t - 33) <= 1e-6) {
+      cam = 180;
+      cad = 90;
+      thetaD = 270;
+      sideAD = 'boundary33';
+    } else {
+      const cMod = thetaC - 360; // 0 .. 30
+      cam = 180 - cMod; // 180 .. 150
+      cad = cam / 2;
+      thetaD = 180 - cad; // 90 .. 105 (upper)
+      sideAD = 'upper2';
+    }
+
+    // Smallest angle between rays (0..180)
+    const minAngle = (a, b) => {
+      let d = Math.abs((a - b) % 360);
+      if (d > 180) d = 360 - d;
+      return d;
+    };
+    const nab = minAngle(thetaB, 0);
+    const bad = minAngle(thetaB, thetaD);
+
+    return { thetaB, thetaC, thetaD, cam, cad, nab, bad, sideAD };
+  }
+
+  function drawEx3() {
+    const ctx = ex3.canvas.getContext('2d');
+    const W = ex3.canvas.width;
+    const H = ex3.canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const cx = W * 0.48;
+    const cy = H * 0.50;
+    const lineHalf = 310;
+    const hyp = 200; // AB length
+    const acLen = hyp * Math.cos(30 * DEG);
+    const rayD = 225;
+
+    const t = ex3.t;
+    const ang = getEx3Angles(t);
+
+    // Subtle polar guide circle
+    ctx.save();
+    ctx.strokeStyle = '#edf2f7';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 170, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Base line MN
+    ctx.save();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - lineHalf, cy);
+    ctx.lineTo(cx + lineHalf, cy);
+    ctx.stroke();
+    ctx.restore();
+    drawLabel(ctx, 'M', cx - lineHalf + 4, cy + 24, '#334155', 'italic bold 20px "Times New Roman", serif');
+    drawLabel(ctx, 'N', cx + lineHalf - 4, cy + 24, '#334155', 'italic bold 20px "Times New Roman", serif');
+    drawLabel(ctx, 'A', cx - 12, cy + 24, '#1e293b', 'italic bold 20px "Times New Roman", serif');
+
+    // Highlight sectors for key moments
+    const hitRight = Math.abs(t - 3) < 0.09;
+    const hitBisect1 = Math.abs(t - 7) < 0.09;
+    const hitBisect2 = Math.abs(t - 31) < 0.09;
+    const hitFlip = Math.abs(t - 15) < 0.12;
+
+    // Show ∠CAM bisection light tint (CAD & DAM)
+    if (ang.sideAD === 'upper') {
+      drawAngleArc(ctx, cx, cy, 52, ang.thetaC, ang.thetaD, '#147a4c', 'rgba(20, 122, 76, 0.09)', 1.6);
+      drawAngleArc(ctx, cx, cy, 58, ang.thetaD, 180, '#147a4c', 'rgba(20, 122, 76, 0.09)', 1.6);
+    } else if (ang.sideAD === 'lower') {
+      drawAngleArc(ctx, cx, cy, 52, 180, ang.thetaD, '#147a4c', 'rgba(20, 122, 76, 0.09)', 1.6);
+      drawAngleArc(ctx, cx, cy, 58, ang.thetaD, ang.thetaC, '#147a4c', 'rgba(20, 122, 76, 0.09)', 1.6);
+    } else if (ang.sideAD === 'upper2') {
+      const cMod = ang.thetaC - 360;
+      drawAngleArc(ctx, cx, cy, 52, cMod, ang.thetaD, '#147a4c', 'rgba(20, 122, 76, 0.09)', 1.6);
+      drawAngleArc(ctx, cx, cy, 58, ang.thetaD, 180, '#147a4c', 'rgba(20, 122, 76, 0.09)', 1.6);
+    }
+
+    // Highlight equal angles at t=7 or t=31
+    if (hitBisect1) {
+      drawAngleArc(ctx, cx, cy, 96, 0, ang.thetaB, '#d9383a', 'rgba(217, 56, 58, 0.16)', 2.8);
+      drawAngleArc(ctx, cx, cy, 108, ang.thetaB, ang.thetaD, '#d9383a', 'rgba(217, 56, 58, 0.16)', 2.8);
+      const m1 = pt(cx, cy, 124, 35);
+      const m2 = pt(cx, cy, 134, 105);
+      drawLabel(ctx, '70°', m1.x, m1.y, '#d9383a', 'bold 16px "Microsoft YaHei", sans-serif');
+      drawLabel(ctx, '70°', m2.x, m2.y, '#d9383a', 'bold 16px "Microsoft YaHei", sans-serif');
+    } else if (hitBisect2) {
+      drawAngleArc(ctx, cx, cy, 96, ang.thetaD, ang.thetaB, '#d9383a', 'rgba(217, 56, 58, 0.16)', 2.8);
+      drawAngleArc(ctx, cx, cy, 108, ang.thetaB, 360, '#d9383a', 'rgba(217, 56, 58, 0.16)', 2.8);
+      const m1 = pt(cx, cy, 128, 285);
+      const m2 = pt(cx, cy, 130, 335);
+      drawLabel(ctx, '50°', m1.x, m1.y, '#d9383a', 'bold 16px "Microsoft YaHei", sans-serif');
+      drawLabel(ctx, '50°', m2.x, m2.y, '#d9383a', 'bold 16px "Microsoft YaHei", sans-serif');
+    } else if (hitRight) {
+      drawRightAngleMark(ctx, cx, cy, ang.thetaB, ang.thetaD, 20, '#147a4c');
+      const m = pt(cx, cy, 85, (ang.thetaB + ang.thetaD) / 2);
+      drawLabel(ctx, '90°', m.x, m.y, '#147a4c', 'bold 17px "Microsoft YaHei", sans-serif');
+    }
+
+    // Triangle ABC
+    const pB = pt(cx, cy, hyp, ang.thetaB);
+    const pC = pt(cx, cy, acLen, ang.thetaC);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(31, 78, 121, 0.13)';
+    ctx.strokeStyle = '#1f4e79';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(pB.x, pB.y);
+    ctx.lineTo(pC.x, pC.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Right angle mark at C
+    const cToA = ang.thetaC + 180;
+    const cToB = Math.atan2(-(pB.y - pC.y), pB.x - pC.x) / DEG;
+    drawRightAngleMark(ctx, pC.x, pC.y, cToA, cToB, 13, '#1f4e79');
+
+    // Emphasize ray AB in red (extended slightly beyond B)
+    drawRay(ctx, cx, cy, hyp + 32, ang.thetaB, '#d9383a', 3.0, false, true);
+
+    // Ray AD (angle bisector of ∠CAM)
+    drawRay(ctx, cx, cy, rayD, ang.thetaD, '#147a4c', 3.0, false, true);
+
+    // Vertex labels
+    const lblB = pt(cx, cy, hyp + 48, ang.thetaB);
+    const lblC = pt(cx, cy, acLen + 22, ang.thetaC + 4);
+    const lblD = pt(cx, cy, rayD + 20, ang.thetaD);
+    drawLabel(ctx, 'B', lblB.x, lblB.y, '#d9383a', 'italic bold 20px "Times New Roman", serif');
+    drawLabel(ctx, 'C', lblC.x, lblC.y, '#1f4e79', 'italic bold 20px "Times New Roman", serif');
+    drawLabel(ctx, 'D', lblD.x, lblD.y, '#147a4c', 'italic bold 20px "Times New Roman", serif');
+
+    // Center dot A
+    ctx.save();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Upper/Lower indicator watermark in corner
+    ctx.save();
+    ctx.font = 'bold 13px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('直线 MN 上方区域', 16, 26);
+    ctx.fillText('直线 MN 下方区域', 16, H - 16);
+    ctx.restore();
+
+    // Update numeric UI
+    ex3.timeEl.textContent = `t = ${t.toFixed(2)} 秒`;
+    ex3.valNab.textContent = `${ang.nab.toFixed(1)}°`;
+    ex3.valBad.textContent = `${ang.bad.toFixed(1)}°`;
+    ex3.valCam.textContent = `${ang.cam.toFixed(1)}°`;
+    ex3.valCad.textContent = `${ang.cad.toFixed(1)}°`;
+
+    ex3.boxNab.classList.toggle('highlight', hitBisect1 || hitBisect2);
+    ex3.boxBad.classList.toggle('highlight', hitBisect1 || hitBisect2 || hitRight);
+
+    // Badge text
+    ex3.badgeEl.className = 'status-badge';
+    if (hitBisect1) {
+      ex3.badgeEl.classList.add('hit');
+      ex3.badgeEl.textContent = '★ t = 7：AB 在上方平分 ∠DAN（70° = 70°）';
+    } else if (hitBisect2) {
+      ex3.badgeEl.classList.add('hit');
+      ex3.badgeEl.textContent = '★ t = 31：AB 在下方平分 ∠DAN（50° = 50°）';
+    } else if (hitRight) {
+      ex3.badgeEl.classList.add('hit');
+      ex3.badgeEl.textContent = '★ t = 3：∠BAD = 90°（第 2 问答案）';
+    } else if (hitFlip) {
+      ex3.badgeEl.classList.add('warn');
+      ex3.badgeEl.textContent = '⚡ t = 15：AC 跨过 AM，AD 即将翻到 MN 下方！';
+    } else if (Math.abs(t) < 0.04) {
+      ex3.badgeEl.textContent = '初始位置：∠CAD = 75°（第 1 问）';
+    } else if (t > 15 && t < 18) {
+      ex3.badgeEl.classList.add('warn');
+      ex3.badgeEl.textContent = '过渡区：AC、AD 已到下方，AB 仍在上方';
+    } else if (t >= 18 && t < 33) {
+      ex3.badgeEl.textContent = '下半周：AB、AC、AD 均在直线 MN 下方';
+    } else if (t >= 33) {
+      ex3.badgeEl.textContent = 'AC 已转回上方，AD 翻回上方（无平分解）';
+    } else {
+      ex3.badgeEl.textContent = '上半周：AB、AC、AD 均在直线 MN 上方';
+    }
+
+    // Dynamic math breakdown
+    if (t <= 15) {
+      ex3.phaseDesc.textContent = '当前阶段①：0 ≤ t ≤ 15（AB、AC、AD 均在 MN 上方）';
+      ex3.phaseEq.innerHTML =
+        `• ∠NAB = 10t° = <strong>${(10*t).toFixed(1)}°</strong><br>` +
+        `• ∠CAM = 180° - 10t° - 30° = 150° - 10t° = <strong>${ang.cam.toFixed(1)}°</strong><br>` +
+        `• ∠CAD = 75° - 5t° ⇒ ∠BAD = 105° - 5t° = <strong>${ang.bad.toFixed(1)}°</strong><br>` +
+        `• 令 ∠NAB = ∠BAD：10t = 105 - 5t ⇒ <strong>t = 7</strong>`;
+    } else if (t < 18) {
+      ex3.phaseDesc.textContent = '过渡阶段：15 < t < 18（AC、AD 在下方，AB 仍在上方）';
+      ex3.phaseEq.innerHTML =
+        `• AC 已跨过射线 AM 进入 MN 下方，故平分线 AD 也翻到下方。<br>` +
+        `• 此时 AB 仍在 MN 上方，且 ∠NAB > 150°，无法平分 ∠DAN。`;
+    } else if (t < 33) {
+      ex3.phaseDesc.textContent = '当前阶段②：18 ≤ t < 33（AB、AC、AD 均在 MN 下方）';
+      ex3.phaseEq.innerHTML =
+        `• ∠NAB = 360° - 10t° = <strong>${(360 - 10*t).toFixed(1)}°</strong><br>` +
+        `• ∠CAM = 10t° + 30° - 180° = 10t° - 150° = <strong>${ang.cam.toFixed(1)}°</strong><br>` +
+        `• ∠CAD = 5t° - 75° ⇒ ∠BAD = (5t° - 75°) - 30° = 5t° - 105° = <strong>${ang.bad.toFixed(1)}°</strong><br>` +
+        `• 令 ∠NAB = ∠BAD：360 - 10t = 5t - 105 ⇒ <strong>t = 31</strong>`;
+    } else {
+      ex3.phaseDesc.textContent = '收尾阶段：33 ≤ t ≤ 36（AC 回到上方，AB 仍在下方）';
+      ex3.phaseEq.innerHTML =
+        `• AC 跨过射线 AN 回到 MN 上方，平分线 AD 翻回上方。<br>` +
+        `• ∠DAN 在上方而 AB 在下方，不可能平分。`;
+    }
+  }
+
+  // =========================================================================
+  // 例 4 STATE & RENDER
+  // =========================================================================
+  const ex4 = {
+    t: 0,
+    playing: false,
+    speed: 1,
+    canvas: document.getElementById('canvas-ex4'),
+    slider: document.getElementById('ex4-slider'),
+    timeEl: document.getElementById('ex4-time'),
+    badgeEl: document.getElementById('ex4-badge'),
+    valOm: document.getElementById('ex4-val-om'),
+    valMid: document.getElementById('ex4-val-mid'),
+    valOn: document.getElementById('ex4-val-on'),
+    valDiff: document.getElementById('ex4-val-diff'),
+    diffLabel: document.getElementById('ex4-diff-label'),
+    boxMid: document.getElementById('ex4-box-mid'),
+    boxOn: document.getElementById('ex4-box-on'),
+    boxLine: document.getElementById('ex4-box-line'),
+    zoomChk: document.getElementById('ex4-zoom'),
+    revChk: document.getElementById('ex4-show-rev'),
+    btnRev: document.getElementById('ex4-btn-rev'),
+    showMath: document.getElementById('ex4-show-math'),
+    mathBox: document.getElementById('ex4-math-box'),
+    eq1: document.getElementById('ex4-eq-1'),
+    eq2: document.getElementById('ex4-eq-2'),
+    eq3: document.getElementById('ex4-eq-3')
+  };
+
+  const T4_1 = 40 / 19;
+  const T4_2 = 400 / 19;
+  const T4_3 = 40;
+
+  function drawEx4Scene(ctx, cx, cy, radius, t, zoomFactor = 1) {
+    // Base math angles (OB = 0, OA = 40, OC = 60; clockwise = decreasing math angle)
+    // With zoomFactor > 1, magnify angular deviations around OA (40 deg) so small angles are crystal clear
+    const mapDeg = (cwFromOA) => {
+      // cwFromOA: 0 at OA, 40 at OB, -20 at OC
+      if (zoomFactor === 1) return 40 - cwFromOA;
+      // Keep OB at 0? Better: anchor OA at 40 deg and stretch angles around OA
+      return 40 - cwFromOA * zoomFactor;
+    };
+
+    const omCW = t;
+    const midCW = t / 2;
+    const onCW = -20 + 10 * t;
+
+    // For zoom view, map ON modulo 180 near midCW to show which ray (forward or reverse) enters ∠AOM
+    const degOA = mapDeg(0);
+    const degOB = mapDeg(40);
+    const degOC = mapDeg(-20);
+    const degOM = mapDeg(omCW);
+    const degMid = mapDeg(midCW);
+
+    if (zoomFactor === 1) {
+      // Subtle reference circle
+      ctx.save();
+      ctx.strokeStyle = '#edf2f7';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shade ∠AOM
+    if (t > 0.02) {
+      drawAngleArc(ctx, cx, cy, radius * 0.42, degOM, degOA, '#2563eb', 'rgba(37, 99, 235, 0.12)', 1.8);
+    }
+
+    // Fixed rays OB, OA, OC
+    drawRay(ctx, cx, cy, radius * 0.96, degOB, '#334155', 2.4);
+    drawRay(ctx, cx, cy, radius * 0.96, degOA, '#334155', 2.4);
+    drawRay(ctx, cx, cy, radius * 0.86, degOC, '#94a3b8', 2.0, true);
+
+    if (zoomFactor === 1) {
+      const pOB = pt(cx, cy, radius * 1.05, degOB);
+      const pOA = pt(cx, cy, radius * 1.06, degOA);
+      const pOC = pt(cx, cy, radius * 0.96, degOC);
+      drawLabel(ctx, 'B', pOB.x, pOB.y, '#334155', 'italic bold 20px "Times New Roman", serif');
+      drawLabel(ctx, 'A (0°线)', pOA.x + 14, pOA.y - 6, '#1f4e79', 'bold 16px "Microsoft YaHei", sans-serif');
+      drawLabel(ctx, 'C (-20°)', pOC.x + 8, pOC.y - 10, '#64748b', 'bold 14px "Microsoft YaHei", sans-serif');
+      drawLabel(ctx, 'O', cx - 18, cy + 16, '#1e293b', 'italic bold 20px "Times New Roman", serif');
+    } else {
+      const pOA = pt(cx, cy, radius * 0.96, degOA);
+      drawLabel(ctx, 'OA', pOA.x + 12, pOA.y - 8, '#1f4e79', 'bold 13px "Microsoft YaHei", sans-serif');
+    }
+
+    // Moving ray OM
+    drawRay(ctx, cx, cy, radius * 0.94, degOM, '#2563eb', 3.0, false, true);
+    if (zoomFactor === 1) {
+      const pOM = pt(cx, cy, radius * 1.07, degOM);
+      drawLabel(ctx, 'M', pOM.x, pOM.y, '#2563eb', 'italic bold 19px "Times New Roman", serif');
+    } else {
+      const pOM = pt(cx, cy, radius * 0.96, degOM);
+      drawLabel(ctx, 'OM', pOM.x + 10, pOM.y + 8, '#2563eb', 'bold 13px "Microsoft YaHei", sans-serif');
+    }
+
+    // Bisector of ∠AOM (dashed green)
+    if (t > 0.02) {
+      drawRay(ctx, cx, cy, radius * 0.86, degMid, '#147a4c', 2.4, true, false);
+      if (zoomFactor > 1) {
+        const pMid = pt(cx, cy, radius * 0.88, degMid);
+        drawLabel(ctx, '平分线', pMid.x + 22, pMid.y, '#147a4c', 'bold 12px "Microsoft YaHei", sans-serif');
+      }
+    }
+
+    // Ray ON and optional reverse extension
+    const showRev = ex4.revChk.checked;
+    if (zoomFactor === 1) {
+      const degON = 40 - onCW;
+      const degRev = degON + 180;
+      if (showRev) {
+        drawRay(ctx, cx, cy, radius * 0.88, degRev, '#e07a7c', 2.6, true, false);
+        const pRev = pt(cx, cy, radius * 0.99, degRev);
+        drawLabel(ctx, '反向延长线', pRev.x, pRev.y, '#c55557', 'bold 12px "Microsoft YaHei", sans-serif');
+      }
+      // Forward ray ON (solid red with arrow)
+      drawRay(ctx, cx, cy, radius * 0.94, degON, '#d9383a', 3.2, false, true);
+      const pON = pt(cx, cy, radius * 1.08, degON);
+      drawLabel(ctx, 'N', pON.x, pON.y, '#d9383a', 'italic bold 20px "Times New Roman", serif');
+    } else {
+      // In magnified inset: check whether forward ON (or reverse ON' when enabled) is within ±25° of OA
+      const wrap180 = (deg) => {
+        let x = ((deg % 360) + 360) % 360;
+        if (x > 180) x -= 360;
+        return x;
+      };
+      const fDist = wrap180(onCW);
+      const rDist = wrap180(onCW - 180);
+      if (Math.abs(fDist) < 25) {
+        const dF = mapDeg(fDist);
+        drawRay(ctx, cx, cy, radius * 0.92, dF, '#d9383a', 3.0, false, true);
+        const pF = pt(cx, cy, radius * 0.96, dF);
+        drawLabel(ctx, 'ON', pF.x + 12, pF.y, '#d9383a', 'bold 13px "Microsoft YaHei", sans-serif');
+      }
+      if (showRev && Math.abs(rDist) < 25) {
+        const dR = mapDeg(rDist);
+        drawRay(ctx, cx, cy, radius * 0.92, dR, '#d9383a', 2.8, true, false);
+        const pR = pt(cx, cy, radius * 0.96, dR);
+        drawLabel(ctx, '反向延长线', pR.x + 18, pR.y + 10, '#c55557', 'bold 12px "Microsoft YaHei", sans-serif');
+      }
+    }
+
+    // Origin dot
+    ctx.save();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawEx4NumberLine(ctx, x, y, w, h, t) {
+    // Draws a horizontal 0-line axis from -20° to 380° showing OM, bisector, ON, and ON-180, ON-360
+    ctx.save();
+    ctx.fillStyle = '#f8fbff';
+    ctx.strokeStyle = '#d7e2ee';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#1f4e79';
+    ctx.textAlign = 'left';
+    ctx.fillText('0 线法展开数轴（OA=0°，顺时针为正，每 180° 含反向延长线）：', x + 12, y + 18);
+
+    const x0 = x + 28;
+    const x1 = x + w - 24;
+    const ay = y + 46;
+    const minDeg = -30, maxDeg = 400;
+    const pos = (d) => x0 + ((d - minDeg) / (maxDeg - minDeg)) * (x1 - x0);
+
+    // Axis line
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, ay);
+    ctx.lineTo(x1, ay);
+    ctx.stroke();
+
+    // Ticks
+    const ticks = [-20, 0, 40, 180, 360];
+    ctx.font = '11px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ticks.forEach(tk => {
+      const px = pos(tk);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.moveTo(px, ay - 5);
+      ctx.lineTo(px, ay + 5);
+      ctx.stroke();
+      ctx.fillStyle = '#64748b';
+      ctx.fillText(tk === 0 ? '0°(OA)' : tk === 40 ? '40°(OB)' : `${tk}°`, px, ay + 18);
+    });
+
+    // Markers for bisector (t/2), ON (-20+10t), ON-180, ON-360
+    const midCW = t / 2;
+    const onCW = -20 + 10 * t;
+
+    // Bisector marker (green diamond)
+    const pMid = pos(midCW);
+    ctx.fillStyle = '#147a4c';
+    ctx.beginPath();
+    ctx.arc(pMid, ay, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+    ctx.fillText('平分线', pMid, ay - 11);
+
+    // ON marker (red dot)
+    const pOn = pos(onCW);
+    ctx.fillStyle = '#d9383a';
+    ctx.beginPath();
+    ctx.arc(pOn, ay, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText('ON', pOn, ay - 22);
+
+    // Ghost marks at ON-180 (only in part 2) and ON-360 if inside range
+    if (ex4.revChk.checked && onCW - 180 >= minDeg) {
+      const pR = pos(onCW - 180);
+      ctx.strokeStyle = '#d9383a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pR, ay, 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#c55557';
+      ctx.fillText('反延', pR, ay + 31);
+    }
+    if (onCW - 360 >= minDeg) {
+      const p3 = pos(onCW - 360);
+      ctx.fillStyle = '#d9383a';
+      ctx.beginPath();
+      ctx.arc(p3, ay, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText('ON-360°', p3, ay + 31);
+    }
+
+    ctx.restore();
+  }
+
+  function drawEx4() {
+    const ctx = ex4.canvas.getContext('2d');
+    const W = ex4.canvas.width;
+    const H = ex4.canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const t = ex4.t;
+    const omCW = t;
+    const midCW = t / 2;
+    const onCW = -20 + 10 * t;
+
+    const showRev = ex4.revChk.checked;
+    // Smallest angle between ON (or LINE ON when showRev is true) and bisector
+    const mod = showRev ? 180 : 360;
+    let diff = Math.abs(((onCW - midCW) % mod + mod) % mod);
+    if (diff > mod / 2) diff = mod - diff;
+
+    const hit1 = Math.abs(t - T4_1) < 0.08;
+    const hit2 = showRev && Math.abs(t - T4_2) < 0.08;
+    const hit3 = Math.abs(t - T4_3) < 0.08;
+
+    ex4.diffLabel.textContent = showRev ? '直线 ON 与平分线夹角' : '射线 ON 与平分线夹角';
+    ex4.btnRev.style.display = showRev ? '' : 'none';
+    ex4.eq2.style.display = showRev ? '' : 'none';
+
+    // Main circular view (shifted slightly left/up to leave room for number line at bottom)
+    drawEx4Scene(ctx, W * 0.41, H * 0.44, 175, t, 1);
+
+    // Optional magnified inset in top-right corner (huge help for t = 40/19 ≈ 2.11s!)
+    if (ex4.zoomChk.checked) {
+      const ix = W - 214, iy = 14, iw = 200, ih = 175;
+      ctx.save();
+      ctx.fillStyle = '#fcfdff';
+      ctx.strokeStyle = (hit1 || hit2 || hit3) ? '#147a4c' : '#bfd4e8';
+      ctx.lineWidth = (hit1 || hit2 || hit3) ? 2.4 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(ix, iy, iw, ih, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.roundRect(ix + 1, iy + 1, iw - 2, ih - 2, 9);
+      ctx.clip();
+
+      // Dynamic zoom: 5x when t < 8 so 2° angle is crystal clear; 2.2x afterwards
+      const zf = t < 8 ? 5.5 : 1.8;
+      drawEx4Scene(ctx, ix + 26, iy + ih - 32, 140, t, zf);
+
+      ctx.fillStyle = '#1f4e79';
+      ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`∠AOM 局部放大（${zf.toFixed(1)}×）`, ix + 10, iy + 18);
+      ctx.restore();
+    }
+
+    // Bottom 0-line axis strip
+    drawEx4NumberLine(ctx, 14, H - 96, W - 28, 84, t);
+
+    // Numeric UI
+    ex4.timeEl.textContent = `t = ${t.toFixed(2)} 秒`;
+    ex4.valOm.textContent = `${omCW.toFixed(2)}°`;
+    ex4.valMid.textContent = `${midCW.toFixed(2)}°`;
+    ex4.valOn.textContent = `${onCW.toFixed(2)}°`;
+    ex4.valDiff.textContent = `${diff.toFixed(2)}°`;
+
+    const isHit = hit1 || hit2 || hit3;
+    ex4.boxMid.classList.toggle('highlight', isHit);
+    ex4.boxOn.classList.toggle('highlight', isHit);
+    ex4.boxLine.classList.toggle('highlight', isHit);
+
+    ex4.badgeEl.className = 'status-badge';
+    if (hit1) {
+      ex4.badgeEl.classList.add('hit');
+      ex4.badgeEl.textContent = '★ 第 1 次：t = 40/19 ≈ 2.11s（ON 正向平分）';
+    } else if (hit2) {
+      ex4.badgeEl.classList.add('hit');
+      ex4.badgeEl.textContent = '★ 第 2 次：t = 400/19 ≈ 21.05s（反向延长线平分！）';
+    } else if (hit3) {
+      ex4.badgeEl.classList.add('hit');
+      ex4.badgeEl.textContent = '★ 第 3 次：t = 40s（转满一周终点再次平分！）';
+    } else if (t < 0.03) {
+      ex4.badgeEl.textContent = '初始位置（t = 0 时 ∠AOM = 0° 不成角）';
+    } else {
+      ex4.badgeEl.textContent = showRev
+        ? '第 (2) 问：留意红实线与红虚线（每 180° 一次）'
+        : '第 (1) 问：仅看红实线 ON 本身（每 360° 一次）';
+    }
+
+    // Highlight active equation line
+    ex4.eq1.className = hit1 ? 'eq-active' : 'formula-line';
+    ex4.eq2.className = hit2 ? 'eq-active' : 'formula-line';
+    ex4.eq3.className = hit3 ? 'eq-active' : 'formula-line';
+  }
+
+  // =========================================================================
+  // INTERACTIONS & ANIMATION LOOP
+  // =========================================================================
+  function updatePlayBtn(which) {
+    const st = which === 'ex3' ? ex3 : ex4;
+    const btn = document.getElementById(which + '-play');
+    btn.textContent = st.playing ? '⏸ 暂停动画' : '▶ 播放动画';
+  }
+
+  // Helper: step cleanly to next/prev integer second
+  function stepSecond(which, dir) {
+    const st = which === 'ex3' ? ex3 : ex4;
+    const maxT = which === 'ex3' ? 36 : 40;
+    st.playing = false;
+    updatePlayBtn(which);
+    const nextT = dir > 0
+      ? Math.min(maxT, Math.floor(st.t + 1e-6) + 1)
+      : Math.max(0, Math.ceil(st.t - 1e-6) - 1);
+    st.t = nextT;
+    st.slider.value = nextT;
+    if (which === 'ex3') drawEx3(); else drawEx4();
+  }
+
+  // Ex3 bindings
+  ex3.slider.addEventListener('input', () => {
+    ex3.playing = false; updatePlayBtn('ex3');
+    ex3.t = parseFloat(ex3.slider.value);
+    drawEx3();
+  });
+  document.getElementById('ex3-play').addEventListener('click', () => {
+    if (ex3.t >= 35.95) ex3.t = 0;
+    ex3.playing = !ex3.playing;
+    updatePlayBtn('ex3');
+  });
+  document.getElementById('ex3-prev').addEventListener('click', () => stepSecond('ex3', -1));
+  document.getElementById('ex3-next').addEventListener('click', () => stepSecond('ex3', 1));
+  document.getElementById('ex3-reset').addEventListener('click', () => {
+    ex3.playing = false; updatePlayBtn('ex3');
+    ex3.t = 0; ex3.slider.value = 0;
+    drawEx3();
+  });
+  document.querySelectorAll('.ex3-spd').forEach(b => {
+    b.addEventListener('click', () => {
+      ex3.speed = parseFloat(b.dataset.spd);
+      document.querySelectorAll('.ex3-spd').forEach(x => x.classList.toggle('active-speed', x === b));
+    });
+  });
+  document.querySelectorAll('[data-ex3-t]').forEach(b => {
+    b.addEventListener('click', () => {
+      ex3.playing = false; updatePlayBtn('ex3');
+      ex3.t = parseFloat(b.dataset.ex3T);
+      ex3.slider.value = ex3.t;
+      drawEx3();
+    });
+  });
+  ex3.showMath.addEventListener('change', () => {
+    ex3.mathBox.classList.toggle('hidden', !ex3.showMath.checked);
+  });
+
+  // Ex4 bindings
+  ex4.slider.addEventListener('input', () => {
+    ex4.playing = false; updatePlayBtn('ex4');
+    ex4.t = parseFloat(ex4.slider.value);
+    drawEx4();
+  });
+  document.getElementById('ex4-play').addEventListener('click', () => {
+    if (ex4.t >= 39.95) ex4.t = 0;
+    ex4.playing = !ex4.playing;
+    updatePlayBtn('ex4');
+  });
+  document.getElementById('ex4-prev').addEventListener('click', () => stepSecond('ex4', -1));
+  document.getElementById('ex4-next').addEventListener('click', () => stepSecond('ex4', 1));
+  document.getElementById('ex4-reset').addEventListener('click', () => {
+    ex4.playing = false; updatePlayBtn('ex4');
+    ex4.t = 0; ex4.slider.value = 0;
+    drawEx4();
+  });
+  document.querySelectorAll('.ex4-spd').forEach(b => {
+    b.addEventListener('click', () => {
+      ex4.speed = parseFloat(b.dataset.spd);
+      document.querySelectorAll('.ex4-spd').forEach(x => x.classList.toggle('active-speed', x === b));
+    });
+  });
+  document.querySelectorAll('[data-ex4-t]').forEach(b => {
+    b.addEventListener('click', () => {
+      ex4.playing = false; updatePlayBtn('ex4');
+      ex4.t = parseFloat(b.dataset.ex4T);
+      ex4.slider.value = ex4.t;
+      drawEx4();
+    });
+  });
+  ex4.zoomChk.addEventListener('change', drawEx4);
+  ex4.revChk.addEventListener('change', drawEx4);
+  ex4.showMath.addEventListener('change', () => {
+    ex4.mathBox.classList.toggle('hidden', !ex4.showMath.checked);
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      document.getElementById(activeTab + '-play').click();
+    } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+      e.preventDefault();
+      const dir = e.code === 'ArrowRight' ? 1 : -1;
+      if (!e.shiftKey) {
+        stepSecond(activeTab, dir);
+      } else if (activeTab === 'ex3') {
+        ex3.playing = false; updatePlayBtn('ex3');
+        ex3.t = Math.max(0, Math.min(36, ex3.t + dir * 0.25));
+        ex3.slider.value = ex3.t;
+        drawEx3();
+      } else {
+        ex4.playing = false; updatePlayBtn('ex4');
+        ex4.t = Math.max(0, Math.min(40, ex4.t + dir * 0.1));
+        ex4.slider.value = ex4.t;
+        drawEx4();
+      }
+    }
+  });
+
+  // Main animation loop
+  let lastTs = null;
+  function tick(ts) {
+    if (lastTs === null) lastTs = ts;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    if (ex3.playing) {
+      ex3.t += dt * 3.0 * ex3.speed;
+      if (ex3.t >= 36) {
+        ex3.t = 36;
+        ex3.playing = false;
+        updatePlayBtn('ex3');
+      }
+      ex3.slider.value = ex3.t;
+      drawEx3();
+    }
+
+    if (ex4.playing) {
+      ex4.t += dt * 3.2 * ex4.speed;
+      if (ex4.t >= 40) {
+        ex4.t = 40;
+        ex4.playing = false;
+        updatePlayBtn('ex4');
+      }
+      ex4.slider.value = ex4.t;
+      drawEx4();
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  // Initial render
+  drawEx3();
+  drawEx4();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

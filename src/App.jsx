@@ -62,6 +62,30 @@ const PHILOSOPHY = [
   { icon: "♡", title: "关注心理", body: "不认同\"你不学有的是人学\"的筛选逻辑。会尽量让孩子在轻松的状态下慢慢建立自信。" },
 ];
 
+const DEMOS = [
+  {
+    grade: "初一",
+    tag: "初一 · 第14课",
+    title: "动角进阶交互演示（例3 & 例4）",
+    desc: "慢放、步进观察三角板旋转与角平分线联动，定位关键瞬间并理清上下方分类讨论。",
+    href: "/demos/moving-angle-14.html",
+  },
+  {
+    grade: "初一",
+    tag: "初一 · 第13课",
+    title: "双中点与双角平分线",
+    desc: "拖动点与射线，直观理解中点距恒定与越过 180° 平角后的平分线翻面跳变。",
+    href: "/demos/midpoint-bisector.html",
+  },
+  {
+    grade: "初三",
+    tag: "初三 · 第6讲",
+    title: "二次函数铅锤法与面积最值",
+    desc: "拖动抛物线动点对比顶点与极值位置，直观演示铅锤线段、斜三角形与四边形拆分。",
+    href: "/demos/quadratic-plumb-max.html",
+  },
+];
+
 const FAQS = [
   { q: "适合什么阶段的学生？", a: "主要面向初中生（初一到初三），同时接受小学高年级（四至六年级）的学生。" },
   { q: "小班课一般几个人？", a: "通常3-6人，确保每个孩子都能得到足够的关注。按程度分班，保证同班孩子的基础相近。" },
@@ -93,7 +117,10 @@ function FadeIn({ children, delay = 0 }) {
 
 function HomePage({ onGoTool }) {
   const [openFaq, setOpenFaq] = useState(null);
+  const [demoGrade, setDemoGrade] = useState("全部");
   const [scrolled, setScrolled] = useState(false);
+  const demoGrades = ["全部", ...Array.from(new Set(DEMOS.map(d => d.grade)))];
+  const visibleDemos = demoGrade === "全部" ? DEMOS : DEMOS.filter(d => d.grade === demoGrade);
 
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 40);
@@ -102,7 +129,7 @@ function HomePage({ onGoTool }) {
   }, []);
 
   const SL = ({ id, children }) => (
-    <a href={"#" + id} style={{ fontSize: 12, color: "#8a7a5a", textDecoration: "none", letterSpacing: "0.8px", transition: "color 0.2s" }}
+    <a href={"#" + id} style={{ fontSize: 12, color: "#8a7a5a", textDecoration: "none", letterSpacing: "0.8px", transition: "color 0.2s", whiteSpace: "nowrap" }}
       onMouseEnter={e => e.target.style.color = "#1a1410"}
       onMouseLeave={e => e.target.style.color = "#8a7a5a"}>{children}</a>
   );
@@ -110,12 +137,13 @@ function HomePage({ onGoTool }) {
   return (
     <div style={{ fontFamily: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif", color: "#1e1a14", background: "#fff" }}>
       {/* Nav */}
-      <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, background: scrolled ? "rgba(252,251,248,0.95)" : "transparent", backdropFilter: scrolled ? "blur(12px)" : "none", borderBottom: scrolled ? "0.5px solid #ede8df" : "none", transition: "all 0.3s", padding: "0 5%", display: "flex", alignItems: "center", justifyContent: "space-between", height: 58 }}>
-        <div style={{ fontSize: 15, fontWeight: 500, color: "#1a1410" }}>信望数理 <span style={{ color: "#c8860a" }}>·</span> 彭老师</div>
-        <div style={{ display: "flex", gap: 28, alignItems: "center" }}>
+      <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, background: scrolled ? "rgba(252,251,248,0.95)" : "transparent", backdropFilter: scrolled ? "blur(12px)" : "none", borderBottom: scrolled ? "0.5px solid #ede8df" : "none", transition: "all 0.3s", padding: "0 5%", display: "flex", alignItems: "center", justifyContent: "space-between", height: 58, gap: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 500, color: "#1a1410", whiteSpace: "nowrap" }}>信望数理 <span style={{ color: "#c8860a" }}>·</span> 彭老师</div>
+        <div style={{ display: "flex", gap: "clamp(12px, 2.4vw, 24px)", alignItems: "center", overflowX: "auto" }}>
           <SL id="理念">理念</SL>
           <SL id="成果">成果</SL>
           <SL id="工具">工具</SL>
+          <SL id="课件">动态课件</SL>
           <SL id="常见问题">常见问题</SL>
           <SL id="联系">联系</SL>
         </div>
@@ -217,8 +245,44 @@ function HomePage({ onGoTool }) {
         </div>
       </section>
 
+      {/* Demos */}
+      <section id="课件" style={{ padding: "80px 8%", background: "#fffdf8" }}>
+        <FadeIn>
+          <div style={{ fontSize: 10, letterSpacing: "4px", color: "#c8860a", marginBottom: 12, fontWeight: 500 }}>INTERACTIVE DEMOS</div>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 14 }}>
+            <div style={{ fontSize: 26, fontWeight: 500, color: "#1a1410", fontFamily: "'Noto Serif SC', 'Songti SC', STSong, serif" }}>动态交互课件</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {demoGrades.map(g => (
+                <button key={g} type="button" onClick={() => setDemoGrade(g)} style={{ padding: "6px 14px", borderRadius: 20, fontSize: 12, fontWeight: 500, cursor: "pointer", border: demoGrade === g ? "1px solid #1a1410" : "1px solid #e0d4c0", background: demoGrade === g ? "#1a1410" : "#fff", color: demoGrade === g ? "#fef3dc" : "#6a5a3a", transition: "all 0.2s", fontFamily: "inherit" }}>
+                  {g}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p style={{ fontSize: 14, color: "#6a5a3a", lineHeight: 1.85, maxWidth: 540, marginBottom: 28 }}>把课堂上难靠想象的动角、动点与函数最值做成可拖动演示，手机和电脑打开即用，课后随时反复回看。</p>
+        </FadeIn>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 16, marginBottom: 18 }}>
+          {visibleDemos.map((d, i) => (
+            <FadeIn key={d.href} delay={i * 0.08}>
+              <div style={{ border: "0.5px solid #e6decb", borderRadius: 12, padding: "22px 20px", background: "#fff", position: "relative", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", gap: 16 }}>
+                <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: "linear-gradient(90deg,#c8a050,#e8c870)" }} />
+                <div>
+                  <div style={{ display: "inline-block", fontSize: 11, color: "#9a6608", background: "#fef3dc", padding: "3px 10px", borderRadius: 12, marginBottom: 12, fontWeight: 500 }}>{d.tag}</div>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: "#1a1410", marginBottom: 8, lineHeight: 1.45 }}>{d.title}</div>
+                  <div style={{ fontSize: 13, color: "#6a5a3a", lineHeight: 1.8 }}>{d.desc}</div>
+                </div>
+                <div>
+                  <a href={d.href} style={{ display: "inline-block", background: "#1a1410", color: "#fef3dc", padding: "9px 18px", borderRadius: 7, fontSize: 12.5, fontWeight: 500, textDecoration: "none", letterSpacing: "0.5px" }}>打开交互演示 →</a>
+                </div>
+              </div>
+            </FadeIn>
+          ))}
+        </div>
+        <div style={{ fontSize: 12, color: "#8a7a5a", lineHeight: 1.7 }}>💡 提示：如在微信内遇到「青少年模式」拦截无法打开，可点右上角「在浏览器打开」或换用家长手机查看。</div>
+      </section>
+
       {/* FAQ */}
-      <section id="常见问题" style={{ padding: "80px 8%", background: "#fffdf8" }}>
+      <section id="常见问题" style={{ padding: "80px 8%", background: "#f5f0e6" }}>
         <FadeIn>
           <div style={{ fontSize: 10, letterSpacing: "4px", color: "#c8860a", marginBottom: 12, fontWeight: 500 }}>FAQ</div>
           <div style={{ fontSize: 26, fontWeight: 500, color: "#1a1410", marginBottom: 36, fontFamily: "'Noto Serif SC', 'Songti SC', STSong, serif" }}>常见问题</div>

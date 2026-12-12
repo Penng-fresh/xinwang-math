@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>第6讲 · 二次函数铅锤法与面积最值动态演示</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --panel: #ffffff;
+      --border: #dbe2ec;
+      --ink: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --accent: #ea580c;
+      --accent-soft: #fff7ed;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 顶部栏：超大白板切换标签 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: #0f172a;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      padding: 10px 20px;
+      border-radius: 12px;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .tab-btn.active {
+      background: #f59e0b;
+      border-color: #fbbf24;
+      color: #0f172a;
+      box-shadow: 0 2px 10px rgba(245, 158, 11, 0.45);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .util-btn {
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .util-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* 主体：左大画布 + 右教学控制栏 */
+    .main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    .stage-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    .canvas-box {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    #geoCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #geoCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    .drag-hint {
+      position: absolute;
+      left: 16px;
+      top: 14px;
+      background: rgba(255, 247, 237, 0.94);
+      border: 1.5px solid #fdba74;
+      color: #9a3412;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 700;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(234, 88, 12, 0.12);
+    }
+
+    /* 底部大滑块，方便白板精调 */
+    .slider-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 20px;
+      background: #f8fafc;
+      border-top: 1.5px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .slider-label {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      min-width: 130px;
+    }
+
+    .slider-input {
+      flex: 1;
+      height: 12px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .slider-bounds {
+      font-size: 15px;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* 右侧教学控制栏 */
+    .sidebar {
+      width: 390px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0 0 8px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .problem-brief {
+      font-size: 15px;
+      line-height: 1.65;
+      color: #334155;
+      margin: 0;
+    }
+
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toggle-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 13px 15px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .toggle-btn:hover {
+      border-color: #94a3b8;
+    }
+
+    .toggle-btn.on {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: #1e3a8a;
+    }
+
+    .pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      background: #e2e8f0;
+      color: #475569;
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+
+    .toggle-btn.on .pill {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .snap-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .snap-btn {
+      flex: 1;
+      min-width: 130px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #fdba74;
+      background: var(--accent-soft);
+      color: #9a3412;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .snap-btn:hover {
+      background: #ffedd5;
+    }
+
+    /* 实时数据与公式展示 */
+    .metrics {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      gap: 8px;
+    }
+
+    .metric-row.highlight-red {
+      background: var(--danger-soft);
+      border-color: #fecaca;
+    }
+
+    .metric-row.highlight-blue {
+      background: var(--primary-soft);
+      border-color: #bfdbfe;
+    }
+
+    .metric-row.highlight-green {
+      background: var(--green-soft);
+      border-color: #a7f3d0;
+    }
+
+    .metric-row.highlight-orange {
+      background: var(--accent-soft);
+      border-color: #fed7aa;
+    }
+
+    .metric-k {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .metric-v {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .metric-row.highlight-red .metric-v { color: var(--danger); }
+    .metric-row.highlight-blue .metric-v { color: var(--primary); }
+    .metric-row.highlight-green .metric-v { color: var(--green); }
+    .metric-row.highlight-orange .metric-v { color: var(--accent); }
+
+    .formula-box {
+      padding: 11px 13px;
+      border-radius: 10px;
+      background: #fffbeb;
+      border: 1.5px solid #fde68a;
+      color: #78350f;
+      font-size: 15px;
+      line-height: 1.7;
+      font-weight: 700;
+    }
+
+    .chart-wrap {
+      margin-top: 4px;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      background: #ffffff;
+      padding: 8px;
+    }
+
+    #chartCanvas {
+      display: block;
+      width: 100%;
+      height: 155px;
+    }
+
+    .badge-max {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #dc2626;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    @media (max-width: 1024px) {
+      .sidebar { width: 330px; }
+      .tab-btn { font-size: 16px; padding: 8px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="tabs">
+        <button class="tab-btn active" data-scene="s1">① 巩固6 · 铅锤线段引桥</button>
+        <button class="tab-btn" data-scene="s2">② 例5 · 斜三角形铅锤切割</button>
+        <button class="tab-btn" data-scene="s3">③ 例6 · 四边形两段弧对比</button>
+      </div>
+      <div class="top-actions">
+        <button class="util-btn" id="btnReset">重置本页</button>
+        <button class="util-btn" id="btnFullscreen">全屏演示 (F11)</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <section class="stage-wrap">
+        <div class="canvas-box">
+          <canvas id="geoCanvas"></canvas>
+          <div class="drag-hint" id="dragHint">手指直接拖动橙色动点 D</div>
+        </div>
+        <div class="slider-bar">
+          <div class="slider-label" id="sliderLabel">横坐标 m = -2.10</div>
+          <input class="slider-input" id="mSlider" type="range" step="0.01" />
+          <div class="slider-bounds" id="sliderBounds">-3 &lt; m &lt; 0</div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="card">
+          <h2 class="card-title" id="sceneTitle"></h2>
+          <p class="problem-brief" id="sceneBrief"></p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">课堂分步开关（按节奏点亮）</h2>
+          <div class="toggle-list" id="toggleList"></div>
+          <div class="snap-row" id="snapRow"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">实时动态数值</h2>
+          <div class="metrics" id="metricsBox"></div>
+        </div>
+
+        <div class="card" id="chartCard" style="display:none;">
+          <h2 class="card-title" id="chartTitle">最值变化曲线</h2>
+          <div class="chart-wrap">
+            <canvas id="chartCanvas"></canvas>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 三道题精确数学配置
+      const SCENES = {
+        s1: {
+          title: '① 巩固6(3) · 铅锤线段 → 面积引桥',
+          brief: '抛物线 y = -x² - 2x + 3，过 A(-3,0)、B(1,0)、C(0,3)；直线 AC：y = x + 3。动点 D 在第二象限抛物线上，DQ ⊥ x 轴交 AC 于 Q。',
+          dragHint: '手指直接拖动橙色动点 D（或在下方滑动）',
+          pointName: 'D',
+          mMin: -2.95,
+          mMax: -0.05,
+          mInit: -2.20,
+          boundsText: '-3 < m < 0',
+          view: { xMin: -4.2, xMax: 2.3, yMin: -1.1, yMax: 5.0 },
+          snaps: [
+            { label: '定位最大值点（x = -3/2）', m: -1.5 }
+          ],
+          toggles: [
+            { key: 'showTri', label: '1. 展开 △DAC 阴影与水平宽 OA = 3' },
+            { key: 'showFormula', label: '2. 显示解析式与配方法推导' },
+            { key: 'showChart', label: '3. 显示 DQ 与面积同步变化曲线' }
+          ],
+          state: { showTri: false, showFormula: false, showChart: false },
+          yParabola: (x) => -x * x - 2 * x + 3,
+          yLine: (x) => x + 3,
+          calc(m) {
+            const yD = -m * m - 2 * m + 3;
+            const yQ = m + 3;
+            const dq = yD - yQ; // -m^2 - 3m
+            const area = 1.5 * dq;
+            const isMax = Math.abs(m + 1.5) < 0.035;
+            return { yD, yQ, dq, area, isMax };
+          }
+        },
+
+        s2: {
+          title: '② 例5 · 斜三角形 △ADE 铅锤切割',
+          brief: '抛物线 y = -¾x² - ³/₂x + 6，过 A(-4,0)、B(2,0)、C(0,6)，E(0,-2)；直线 AE：y = -½x - 2。动点 D 在 x 轴负半轴上方抛物线上，求 △ADE 最大面积。',
+          dragHint: '手指直接拖动橙色动点 D（观察左右宽度和）',
+          pointName: 'D',
+          mMin: -3.92,
+          mMax: -0.08,
+          mInit: -2.50,
+          boundsText: '-4 < m < 0',
+          view: { xMin: -5.1, xMax: 3.1, yMin: -3.0, yMax: 7.8 },
+          snaps: [
+            { label: '定位最大值点（x = -2/3）', m: -2 / 3 }
+          ],
+          toggles: [
+            { key: 'showSplit', label: '1. 沿铅锤线 DF 切开（左蓝 + 右绿）' },
+            { key: 'showFormula', label: '2. 显示合并公式（水平宽恒为 4）' },
+            { key: 'showChart', label: '3. 显示面积变化曲线' }
+          ],
+          state: { showSplit: false, showFormula: false, showChart: false },
+          yParabola: (x) => -0.75 * x * x - 1.5 * x + 6,
+          yLine: (x) => -0.5 * x - 2,
+          calc(m) {
+            const yD = -0.75 * m * m - 1.5 * m + 6;
+            const yF = -0.5 * m - 2;
+            const df = yD - yF; // -0.75m^2 - m + 8
+            const h1 = m + 4;
+            const h2 = -m;
+            const sLeft = 0.5 * df * h1;
+            const sRight = 0.5 * df * h2;
+            const area = 2 * df;
+            const isMax = Math.abs(m + 2 / 3) < 0.04;
+            return { yD, yF, df, h1, h2, sLeft, sRight, area, isMax };
+          }
+        },
+
+        s3: {
+          title: '③ 例6 · 四边形 PADC 两段弧对比',
+          brief: '抛物线 y = ½x² - 2x - 6，过 A(0,-6)、B(-2,0)、C(6,0)，顶点 D(2,-8)。∠DAC = 90°，S△ADC = 12。点 P 在第四象限抛物线上运动，求四边形最大面积。',
+          dragHint: '把橙色点 P 从 A 拖过 D 再拖到 C，看两段弧变化！',
+          pointName: 'P',
+          mMin: 0.08,
+          mMax: 5.92,
+          mInit: 0.90,
+          boundsText: '0 < m < 6（D 在 x = 2）',
+          view: { xMin: -2.8, xMax: 7.0, yMin: -9.4, yMax: 1.8 },
+          snaps: [
+            { label: '弧 AD 最高（x = 1）', m: 1.0 },
+            { label: '弧 DC 最高（x = 4）', m: 4.0 }
+          ],
+          toggles: [
+            { key: 'showSplit', label: '1. 拆分：定 △ADC(12) + 橙色动三角形' },
+            { key: 'showVert', label: '2. 显示铅锤线（跨过 D 自动切换底边）' },
+            { key: 'showChart', label: '3. 显示两段弧面积对比曲线（12.5 vs 16）' }
+          ],
+          state: { showSplit: false, showVert: false, showChart: false },
+          yParabola: (x) => 0.5 * x * x - 2 * x - 6,
+          calc(m) {
+            const yP = 0.5 * m * m - 2 * m - 6;
+            const onAD = m < 2;
+            const nearD = Math.abs(m - 2) < 0.04;
+            let yTop, segLen, horizW, dynArea, arcName, lineEq;
+            if (onAD) {
+              // 直线 AD: y = -x - 6
+              yTop = -m - 6;
+              segLen = Math.max(0, yTop - yP);
+              horizW = 2;
+              dynArea = 0.5 * segLen * horizW;
+              arcName = '弧 AD 段（0 < m < 2）';
+              lineEq = 'AD：y = -x - 6';
+            } else {
+              // 直线 CD: y = 2x - 12
+              yTop = 2 * m - 12;
+              segLen = Math.max(0, yTop - yP);
+              horizW = 4;
+              dynArea = 0.5 * segLen * horizW;
+              arcName = '弧 DC 段（2 < m < 6）';
+              lineEq = 'CD：y = 2x - 12';
+            }
+            const totalArea = 12 + dynArea;
+            const isPeakAD = Math.abs(m - 1) < 0.04;
+            const isPeakDC = Math.abs(m - 4) < 0.04;
+            return { yP, onAD, nearD, yTop, segLen, horizW, dynArea, totalArea, arcName, lineEq, isPeakAD, isPeakDC };
+          }
+        }
+      };
+
+      let currentKey = 's1';
+      let currentM = SCENES.s1.mInit;
+      let isDragging = false;
+
+      const geoCanvas = document.getElementById('geoCanvas');
+      const ctx = geoCanvas.getContext('2d');
+      const chartCanvas = document.getElementById('chartCanvas');
+      const cctx = chartCanvas.getContext('2d');
+
+      const dragHintEl = document.getElementById('dragHint');
+      const sliderEl = document.getElementById('mSlider');
+      const sliderLabelEl = document.getElementById('sliderLabel');
+      const sliderBoundsEl = document.getElementById('sliderBounds');
+      const sceneTitleEl = document.getElementById('sceneTitle');
+      const sceneBriefEl = document.getElementById('sceneBrief');
+      const toggleListEl = document.getElementById('toggleList');
+      const snapRowEl = document.getElementById('snapRow');
+      const metricsBoxEl = document.getElementById('metricsBox');
+      const chartCardEl = document.getElementById('chartCard');
+      const chartTitleEl = document.getElementById('chartTitle');
+
+      // 坐标映射（强制 X/Y 等比例，确保图形不畸变、直角是真直角）
+      let transform = { scale: 50, ox: 200, oy: 200, w: 800, h: 600 };
+
+      function computeTransform(width, height, view) {
+        const pad = 42;
+        const spanX = view.xMax - view.xMin;
+        const spanY = view.yMax - view.yMin;
+        const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY);
+        const cx = (view.xMin + view.xMax) / 2;
+        const cy = (view.yMin + view.yMax) / 2;
+        const ox = width / 2 - cx * scale;
+        const oy = height / 2 + cy * scale;
+        return { scale, ox, oy, w: width, h: height };
+      }
+
+      function toScreen(x, y) {
+        return {
+          x: transform.ox + x * transform.scale,
+          y: transform.oy - y * transform.scale
+        };
+      }
+
+      function toMathX(sx) {
+        return (sx - transform.ox) / transform.scale;
+      }
+
+      function fmt(n, digits = 2) {
+        const v = Math.abs(n) < 1e-9 ? 0 : n;
+        return v.toFixed(digits);
+      }
+
+      function buildSidebar() {
+        const s = SCENES[currentKey];
+        sceneTitleEl.textContent = s.title;
+        sceneBriefEl.textContent = s.brief;
+        dragHintEl.textContent = s.dragHint;
+        sliderEl.min = s.mMin;
+        sliderEl.max = s.mMax;
+        sliderEl.value = currentM;
+        sliderBoundsEl.textContent = s.boundsText;
+
+        // 开关按钮
+        toggleListEl.innerHTML = '';
+        s.toggles.forEach((t) => {
+          const btn = document.createElement('button');
+          btn.className = 'toggle-btn' + (s.state[t.key] ? ' on' : '');
+          btn.innerHTML = `<span>${t.label}</span><span class="pill">${s.state[t.key] ? '已开' : '点击展开'}</span>`;
+          btn.addEventListener('click', () => {
+            s.state[t.key] = !s.state[t.key];
+            buildSidebar();
+            renderAll();
+          });
+          toggleListEl.appendChild(btn);
+        });
+
+        // 快速定位按钮
+        snapRowEl.innerHTML = '';
+        s.snaps.forEach((sn) => {
+          const btn = document.createElement('button');
+          btn.className = 'snap-btn';
+          btn.textContent = sn.label;
+          btn.addEventListener('click', () => {
+            currentM = sn.m;
+            sliderEl.value = currentM;
+            renderAll();
+          });
+          snapRowEl.appendChild(btn);
+        });
+
+        chartCardEl.style.display = s.state.showChart ? 'block' : 'none';
+      }
+
+      function updateMetrics() {
+        const s = SCENES[currentKey];
+        sliderLabelEl.textContent = `动点 ${s.pointName} 横坐标 m = ${fmt(currentM)}`;
+
+        if (currentKey === 's1') {
+          const r = s.calc(currentM);
+          let html = `
+            <div class="metric-row">
+              <span class="metric-k">动点 D 坐标</span>
+              <span class="metric-v">(${fmt(currentM)}, ${fmt(r.yD)})</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-k">交点 Q 坐标</span>
+              <span class="metric-v">(${fmt(currentM)}, ${fmt(r.yQ)})</span>
+            </div>
+            <div class="metric-row highlight-red">
+              <span class="metric-k">铅锤线段 DQ = y<sub>D</sub> - y<sub>Q</sub></span>
+              <span class="metric-v">${fmt(r.dq)}${r.isMax ? '<span class="badge-max">最大 9/4</span>' : ''}</span>
+            </div>
+          `;
+          if (s.state.showTri) {
+            html += `
+              <div class="metric-row highlight-green">
+                <span class="metric-k">S<sub>△DAC</sub> = ½ × DQ × 3</span>
+                <span class="metric-v">${fmt(r.area)}${r.isMax ? '<span class="badge-max">最大 27/8</span>' : ''}</span>
+              </div>
+            `;
+          }
+          if (s.state.showFormula) {
+            html += `
+              <div class="formula-box">
+                DQ = (-m² - 2m + 3) - (m + 3)<br/>
+                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= -m² - 3m = -(m + 3/2)² + 9/4<br/>
+                当 m = -3/2 时，DQ<sub>max</sub> = 9/4（2.25），<br/>
+                S<sub>△DAC 最大</sub> = ½ × 9/4 × 3 = 27/8（3.375）。
+              </div>
+            `;
+          }
+          metricsBoxEl.innerHTML = html;
+        } else if (currentKey === 's2') {
+          const r = s.calc(currentM);
+          let html = `
+            <div class="metric-row">
+              <span class="metric-k">动点 D 坐标</span>
+              <span class="metric-v">(${fmt(currentM)}, ${fmt(r.yD)})</span>
+            </div>
+            <div class="metric-row highlight-red">
+              <span class="metric-k">铅锤高 DF = y<sub>D</sub> - y<sub>F</sub></span>
+              <span class="metric-v">${fmt(r.df)}</span>
+            </div>
+          `;
+          if (s.state.showSplit) {
+            html += `
+              <div class="metric-row highlight-blue">
+                <span class="metric-k">左宽 h₁ + 右宽 h₂</span>
+                <span class="metric-v">${fmt(r.h1)} + ${fmt(r.h2)} = 4.00</span>
+              </div>
+              <div class="metric-row highlight-green">
+                <span class="metric-k">左面积 + 右面积 = 总面积</span>
+                <span class="metric-v">${fmt(r.sLeft)} + ${fmt(r.sRight)} = ${fmt(r.area)}${r.isMax ? '<span class="badge-max">50/3</span>' : ''}</span>
+              </div>
+            `;
+          } else {
+            html += `
+              <div class="metric-row highlight-green">
+                <span class="metric-k">当前 △ADE 面积</span>
+                <span class="metric-v">${fmt(r.area)}${r.isMax ? '<span class="badge-max">最大 50/3</span>' : ''}</span>
+              </div>
+            `;
+          }
+          if (s.state.showFormula) {
+            html += `
+              <div class="formula-box">
+                DF = (-¾m² - ³/₂m + 6) - (-½m - 2)<br/>
+                &nbsp;&nbsp;&nbsp;&nbsp;= -¾m² - m + 8<br/>
+                S<sub>△ADE</sub> = ½·DF·(h₁+h₂) = ½·DF·4 = 2·DF<br/>
+                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= -³/₂(m + 2/3)² + 50/3<br/>
+                当 m = -2/3 时，最大面积 = 50/3（≈16.67）。
+              </div>
+            `;
+          }
+          metricsBoxEl.innerHTML = html;
+        } else if (currentKey === 's3') {
+          const r = s.calc(currentM);
+          let html = `
+            <div class="metric-row">
+              <span class="metric-k">当前所在区段</span>
+              <span class="metric-v" style="font-size:16px;color:${r.onAD ? '#7c3aed' : '#ea580c'}">${r.arcName}</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-k">动点 P 坐标</span>
+              <span class="metric-v">(${fmt(currentM)}, ${fmt(r.yP)})</span>
+            </div>
+          `;
+          if (s.state.showSplit) {
+            html += `
+              <div class="metric-row highlight-blue">
+                <span class="metric-k">固定 △ADC 面积</span>
+                <span class="metric-v">12.00（恒定）</span>
+              </div>
+              <div class="metric-row highlight-orange">
+                <span class="metric-k">橙色动 ${r.onAD ? '△APD' : '△DPC'} 面积</span>
+                <span class="metric-v">${fmt(r.dynArea)}</span>
+              </div>
+            `;
+          }
+          if (s.state.showVert) {
+            html += `
+              <div class="metric-row highlight-red">
+                <span class="metric-k">铅锤高（到 ${r.onAD ? 'AD' : 'CD'}）· 水平宽 ${r.horizW}</span>
+                <span class="metric-v">${fmt(r.segLen)}</span>
+              </div>
+            `;
+          }
+          let badge = '';
+          if (r.isPeakAD) badge = '<span class="badge-max" style="background:#7c3aed">弧AD最高 12.5</span>';
+          if (r.isPeakDC) badge = '<span class="badge-max">总最大 16</span>';
+          html += `
+            <div class="metric-row highlight-green">
+              <span class="metric-k">四边形 PADC 总面积</span>
+              <span class="metric-v">${fmt(r.totalArea)}${badge}</span>
+            </div>
+          `;
+          if (s.state.showVert) {
+            html += `
+              <div class="formula-box">
+                当前底边 ${r.lineEq}，水平宽 = ${r.horizW}。<br/>
+                • 弧 AD（0&lt;m&lt;2）：S = 12 - ½(m-1)² + ½，最高 12.5<br/>
+                • 弧 DC（2&lt;m&lt;6）：S = -(m-4)² + 16，最高 <b>16</b>（P(4,-6)）
+              </div>
+            `;
+          }
+          metricsBoxEl.innerHTML = html;
+        }
+      }
+
+      // 绘图辅助工具
+      function drawGridAndAxes(view) {
+        const { w, h, scale } = transform;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        const xStart = Math.floor(view.xMin) - 1;
+        const xEnd = Math.ceil(view.xMax) + 1;
+        const yStart = Math.floor(view.yMin) - 1;
+        const yEnd = Math.ceil(view.yMax) + 1;
+
+        // 浅网格
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#eef2f7';
+        ctx.beginPath();
+        for (let x = xStart; x <= xEnd; x++) {
+          const sx = toScreen(x, 0).x;
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, h);
+        }
+        for (let y = yStart; y <= yEnd; y++) {
+          const sy = toScreen(0, y).y;
+          ctx.moveTo(0, sy);
+          ctx.lineTo(w, sy);
+        }
+        ctx.stroke();
+
+        // 坐标轴
+        const origin = toScreen(0, 0);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(14, origin.y);
+        ctx.lineTo(w - 14, origin.y);
+        ctx.moveTo(origin.x, h - 14);
+        ctx.lineTo(origin.x, 14);
+        ctx.stroke();
+
+        // 箭头
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(w - 10, origin.y);
+        ctx.lineTo(w - 22, origin.y - 6);
+        ctx.lineTo(w - 22, origin.y + 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(origin.x, 10);
+        ctx.lineTo(origin.x - 6, 22);
+        ctx.lineTo(origin.x + 6, 22);
+        ctx.closePath();
+        ctx.fill();
+
+        // 轴字母
+        ctx.font = 'italic 700 20px Georgia, serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText('x', w - 28, origin.y + 24);
+        ctx.fillText('y', origin.x + 12, 26);
+
+        // 刻度数字
+        const step = scale < 38 ? 2 : 1;
+        ctx.font = '600 14px "Microsoft YaHei", sans-serif';
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let x = xStart; x <= xEnd; x += step) {
+          if (x === 0) continue;
+          const p = toScreen(x, 0);
+          if (p.x < 24 || p.x > w - 30) continue;
+          ctx.beginPath();
+          ctx.moveTo(p.x, origin.y - 4);
+          ctx.lineTo(p.x, origin.y + 4);
+          ctx.stroke();
+          ctx.fillText(String(x), p.x, origin.y + 7);
+        }
+
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let y = yStart; y <= yEnd; y += step) {
+          if (y === 0) continue;
+          const p = toScreen(0, y);
+          if (p.y < 24 || p.y > h - 24) continue;
+          ctx.beginPath();
+          ctx.moveTo(origin.x - 4, p.y);
+          ctx.lineTo(origin.x + 4, p.y);
+          ctx.stroke();
+          ctx.fillText(String(y), origin.x - 8, p.y);
+        }
+
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 15px Georgia, serif';
+        ctx.fillText('O', origin.x - 8, origin.y + 6);
+      }
+
+      function drawParabola(fn, xMin, xMax) {
+        ctx.save();
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        const steps = 320;
+        let started = false;
+        for (let i = 0; i <= steps; i++) {
+          const x = xMin + (xMax - xMin) * (i / steps);
+          const y = fn(x);
+          const p = toScreen(x, y);
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawPoly(pts, fillStyle, strokeStyle, lineWidth = 2.2) {
+        ctx.save();
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          const p = toScreen(pt[0], pt[1]);
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        if (fillStyle) {
+          ctx.fillStyle = fillStyle;
+          ctx.fill();
+        }
+        if (strokeStyle) {
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineWidth;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawSegment(p1, p2, color, width = 2.5, dash = []) {
+        const s1 = toScreen(p1[0], p1[1]);
+        const s2 = toScreen(p2[0], p2[1]);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(s1.x, s1.y);
+        ctx.lineTo(s2.x, s2.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawPoint(x, y, label, opts = {}) {
+        const p = toScreen(x, y);
+        const r = opts.r || 6;
+        ctx.save();
+        if (opts.halo) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r + 9, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(234, 88, 12, 0.22)';
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = opts.fill || '#0f172a';
+        ctx.fill();
+        ctx.lineWidth = opts.borderW || 2.5;
+        ctx.strokeStyle = opts.border || '#ffffff';
+        ctx.stroke();
+
+        if (label) {
+          ctx.font = opts.font || '700 18px "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = opts.textColor || '#0f172a';
+          ctx.textAlign = opts.align || 'left';
+          ctx.textBaseline = opts.baseline || 'bottom';
+          const dx = opts.dx !== undefined ? opts.dx : 10;
+          const dy = opts.dy !== undefined ? opts.dy : -8;
+          // 白色描边让白板文字绝不被网格挡住
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+          ctx.strokeText(label, p.x + dx, p.y + dy);
+          ctx.fillText(label, p.x + dx, p.y + dy);
+        }
+        ctx.restore();
+      }
+
+      function drawBadgeOnCanvas(x, y, text, bg, fg, dx = 0, dy = 0) {
+        const p = toScreen(x, y);
+        ctx.save();
+        ctx.font = '800 16px "Microsoft YaHei", sans-serif';
+        const tw = ctx.measureText(text).width;
+        const padX = 10, padY = 6;
+        const bx = p.x + dx - tw / 2 - padX;
+        const by = p.y + dy - 12 - padY;
+        const bw = tw + padX * 2;
+        const bh = 24 + padY * 2 - 4;
+
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(bx, by, bw, bh, 8);
+        } else {
+          ctx.rect(bx, by, bw, bh);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, bx + bw / 2, by + bh / 2);
+        ctx.restore();
+      }
+
+      // 水平宽标尺
+      function drawHorizBracket(x1, x2, yMath, label, color) {
+        const p1 = toScreen(x1, yMath);
+        const p2 = toScreen(x2, yMath);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y - 7);
+        ctx.lineTo(p1.x, p1.y + 7);
+        ctx.moveTo(p2.x, p2.y - 7);
+        ctx.lineTo(p2.x, p2.y + 7);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.restore();
+        drawBadgeOnCanvas((x1 + x2) / 2, yMath, label, '#ffffff', color, 0, 22);
+      }
+
+      function renderScene1() {
+        const s = SCENES.s1;
+        const r = s.calc(currentM);
+        drawGridAndAxes(s.view);
+        drawParabola(s.yParabola, -4.1, 2.2);
+
+        // 直线 AC 延长线
+        drawSegment([-3.6, -0.6], [1.2, 4.2], '#64748b', 2.2, [6, 5]);
+        drawSegment([-3, 0], [0, 3], '#0f172a', 3);
+
+        // 展开 △DAC 阴影
+        if (s.state.showTri) {
+          drawPoly([[-3, 0], [currentM, r.yD], [0, 3]], 'rgba(16, 185, 129, 0.22)', '#059669', 2.6);
+          drawHorizBracket(-3, 0, -0.55, '固定水平宽 OA = 3', '#059669');
+        }
+
+        // 垂线延伸到 x 轴的虚线
+        drawSegment([currentM, r.yQ], [currentM, 0], '#94a3b8', 1.8, [5, 5]);
+        // 核心红竖线 DQ
+        drawSegment([currentM, r.yD], [currentM, r.yQ], '#dc2626', 4.5);
+        drawBadgeOnCanvas(currentM, (r.yD + r.yQ) / 2, `DQ = ${fmt(r.dq)}`, '#fef2f2', '#dc2626', 58, 0);
+
+        // 关键定点
+        drawPoint(-3, 0, 'A(-3,0)', { dx: -8, dy: 24, align: 'center' });
+        drawPoint(1, 0, 'B(1,0)', { dx: 12, dy: 24, align: 'center' });
+        drawPoint(0, 3, 'C(0,3)', { dx: 12, dy: -6 });
+        drawPoint(currentM, r.yQ, 'Q', { r: 6.5, fill: '#dc2626', dx: 12, dy: 18, textColor: '#dc2626' });
+        // 大橙色可拖点 D
+        drawPoint(currentM, r.yD, `D(${fmt(currentM)}, ${fmt(r.yD)})`, {
+          r: 11, fill: '#ea580c', halo: true, dx: 0, dy: -16, align: 'center', textColor: '#c2410c',
+          font: '800 18px "Microsoft YaHei", sans-serif'
+        });
+      }
+
+      function renderScene2() {
+        const s = SCENES.s2;
+        const r = s.calc(currentM);
+        drawGridAndAxes(s.view);
+        drawParabola(s.yParabola, -4.6, 2.7);
+
+        // 直线 AE
+        drawSegment([-4, 0], [0, -2], '#0f172a', 3);
+
+        if (s.state.showSplit) {
+          // 左蓝 △ADF，右绿 △EDF
+          drawPoly([[-4, 0], [currentM, r.yD], [currentM, r.yF]], 'rgba(59, 130, 246, 0.25)', '#1d4ed8', 2.4);
+          drawPoly([[0, -2], [currentM, r.yD], [currentM, r.yF]], 'rgba(16, 185, 129, 0.25)', '#059669', 2.4);
+          // 水平宽标尺
+          drawHorizBracket(-4, currentM, -2.35, `h₁=${fmt(r.h1)}`, '#1d4ed8');
+          drawHorizBracket(currentM, 0, -2.35, `h₂=${fmt(r.h2)}`, '#059669');
+        } else {
+          // 未切开前：整体淡色斜三角形
+          drawPoly([[-4, 0], [currentM, r.yD], [0, -2]], 'rgba(245, 158, 11, 0.18)', '#b45309', 2.6);
+        }
+
+        // 铅锤线 DF
+        drawSegment([currentM, r.yD], [currentM, r.yF], '#dc2626', 4.5);
+        drawBadgeOnCanvas(currentM, (r.yD + r.yF) / 2, `DF = ${fmt(r.df)}`, '#fef2f2', '#dc2626', 58, 0);
+
+        drawPoint(-4, 0, 'A(-4,0)', { dx: -8, dy: 24, align: 'center' });
+        drawPoint(2, 0, 'B(2,0)', { dx: 12, dy: 24, align: 'center' });
+        drawPoint(0, 6, 'C(0,6)', { dx: 12, dy: -6 });
+        drawPoint(0, -2, 'E(0,-2)', { dx: 12, dy: 16 });
+        drawPoint(currentM, r.yF, 'F', { r: 6.5, fill: '#dc2626', dx: 12, dy: 20, textColor: '#dc2626' });
+        drawPoint(currentM, r.yD, `D(${fmt(currentM)}, ${fmt(r.yD)})`, {
+          r: 11, fill: '#ea580c', halo: true, dx: 0, dy: -16, align: 'center', textColor: '#c2410c',
+          font: '800 18px "Microsoft YaHei", sans-serif'
+        });
+      }
+
+      function renderScene3() {
+        const s = SCENES.s3;
+        const r = s.calc(currentM);
+        drawGridAndAxes(s.view);
+        drawParabola(s.yParabola, -2.4, 6.4);
+
+        const A = [0, -6], D = [2, -8], C = [6, 0], P = [currentM, r.yP];
+
+        if (s.state.showSplit) {
+          // 固定直角三角形 ADC（灰蓝）
+          drawPoly([A, D, C], 'rgba(30, 64, 175, 0.16)', '#1e40af', 2.6);
+          // 直角标记 at A (方向 AD=(1,-1)/√2, AC=(1,1)/√2)
+          const u = 0.42;
+          const p1 = [A[0] + u, A[1] - u];
+          const p2 = [A[0] + 2 * u, A[1]];
+          const p3 = [A[0] + u, A[1] + u];
+          drawSegment(p1, p2, '#1e40af', 2.2);
+          drawSegment(p2, p3, '#1e40af', 2.2);
+          drawBadgeOnCanvas(2.4, -4.6, '定 △ADC = 12', '#eff6ff', '#1e40af');
+
+          // 橙色动三角形（根据 P 在弧 AD 还是弧 DC 自动切换）
+          if (!r.nearD) {
+            if (r.onAD) {
+              drawPoly([A, P, D], 'rgba(234, 88, 12, 0.34)', '#ea580c', 2.8);
+            } else {
+              drawPoly([D, P, C], 'rgba(234, 88, 12, 0.34)', '#ea580c', 2.8);
+            }
+          }
+        } else {
+          // 合并四边形外轮廓
+          const quad = r.onAD ? [A, P, D, C] : [A, D, P, C];
+          drawPoly(quad, 'rgba(245, 158, 11, 0.18)', '#b45309', 2.6);
+        }
+
+        // 铅锤线
+        if (s.state.showVert && !r.nearD) {
+          drawSegment([currentM, r.yTop], [currentM, r.yP], '#dc2626', 4.5);
+          drawPoint(currentM, r.yTop, r.onAD ? 'M' : 'N', {
+            r: 6, fill: '#dc2626', dx: -16, dy: -8, textColor: '#dc2626'
+          });
+          drawBadgeOnCanvas(currentM, (r.yTop + r.yP) / 2, `高=${fmt(r.segLen)}`, '#fef2f2', '#dc2626', 54, 0);
+          // 标出当前段的水平宽
+          if (r.onAD) {
+            drawHorizBracket(0, 2, -8.85, '宽 = 2', '#7c3aed');
+          } else {
+            drawHorizBracket(2, 6, -8.85, '宽 = 4', '#ea580c');
+          }
+        }
+
+        drawPoint(-2, 0, 'B(-2,0)', { dx: -8, dy: -10, align: 'center' });
+        drawPoint(0, -6, 'A(0,-6)', { dx: -12, dy: 4, align: 'right' });
+        drawPoint(2, -8, 'D(2,-8)', { dx: 0, dy: 26, align: 'center' });
+        drawPoint(6, 0, 'C(6,0)', { dx: 6, dy: -10, align: 'center' });
+        drawPoint(currentM, r.yP, `P(${fmt(currentM)}, ${fmt(r.yP)})`, {
+          r: 11, fill: '#ea580c', halo: true, dx: 14, dy: 24, textColor: '#c2410c',
+          font: '800 18px "Microsoft YaHei", sans-serif'
+        });
+      }
+
+      // 右下角实时面积变化曲线
+      function renderChart() {
+        const s = SCENES[currentKey];
+        if (!s.state.showChart) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = chartCanvas.getBoundingClientRect();
+        const w = Math.max(260, rect.width);
+        const h = Math.max(140, rect.height);
+        chartCanvas.width = Math.round(w * dpr);
+        chartCanvas.height = Math.round(h * dpr);
+        cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cctx.clearRect(0, 0, w, h);
+
+        const padL = 38, padR = 16, padT = 18, padB = 26;
+        const cw = w - padL - padR;
+        const ch = h - padT - padB;
+
+        let x0, x1, y0, y1, evalY, peaks = [];
+        if (currentKey === 's1') {
+          chartTitleEl.textContent = s.state.showTri ? '△DAC 面积随 m 变化曲线' : '铅锤线段 DQ 随 m 变化曲线';
+          x0 = -3; x1 = 0;
+          y0 = 0; y1 = s.state.showTri ? 3.8 : 2.6;
+          evalY = (m) => s.state.showTri ? s.calc(m).area : s.calc(m).dq;
+          peaks = [{ m: -1.5, label: s.state.showTri ? '27/8' : '9/4', color: '#dc2626' }];
+        } else if (currentKey === 's2') {
+          chartTitleEl.textContent = '△ADE 面积随 m 变化曲线';
+          x0 = -4; x1 = 0; y0 = 0; y1 = 18.5;
+          evalY = (m) => s.calc(m).area;
+          peaks = [{ m: -2 / 3, label: '50/3', color: '#dc2626' }];
+        } else {
+          chartTitleEl.textContent = '两段弧总面积对比（12.5 vs 16）';
+          x0 = 0; x1 = 6; y0 = 11.4; y1 = 16.9;
+          evalY = (m) => s.calc(m).totalArea;
+          peaks = [
+            { m: 1, label: '12.5', color: '#7c3aed' },
+            { m: 4, label: '16', color: '#dc2626' }
+          ];
+        }
+
+        const mx = (x) => padL + ((x - x0) / (x1 - x0)) * cw;
+        const my = (y) => padT + (1 - (y - y0) / (y1 - y0)) * ch;
+
+        // 轴线
+        cctx.strokeStyle = '#cbd5e1';
+        cctx.lineWidth = 1.5;
+        cctx.beginPath();
+        cctx.moveTo(padL, padT);
+        cctx.lineTo(padL, padT + ch);
+        cctx.lineTo(padL + cw, padT + ch);
+        cctx.stroke();
+
+        // 场景3标出 x=2 分界虚线
+        if (currentKey === 's3') {
+          const sx2 = mx(2);
+          cctx.save();
+          cctx.setLineDash([4, 4]);
+          cctx.strokeStyle = '#94a3b8';
+          cctx.beginPath();
+          cctx.moveTo(sx2, padT);
+          cctx.lineTo(sx2, padT + ch);
+          cctx.stroke();
+          cctx.restore();
+          cctx.fillStyle = '#64748b';
+          cctx.font = '700 12px "Microsoft YaHei", sans-serif';
+          cctx.textAlign = 'center';
+          cctx.fillText('D(x=2)', sx2, padT + ch + 16);
+        }
+
+        // 曲线
+        cctx.strokeStyle = '#059669';
+        cctx.lineWidth = 3;
+        cctx.beginPath();
+        const N = 160;
+        for (let i = 0; i <= N; i++) {
+          const x = x0 + (x1 - x0) * (i / N);
+          const y = evalY(x);
+          const px = mx(x), py = my(y);
+          if (i === 0) cctx.moveTo(px, py);
+          else cctx.lineTo(px, py);
+        }
+        cctx.stroke();
+
+        // 峰值标注
+        peaks.forEach((pk) => {
+          const py = my(evalY(pk.m));
+          const px = mx(pk.m);
+          cctx.fillStyle = pk.color;
+          cctx.beginPath();
+          cctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          cctx.fill();
+          cctx.font = '800 13px "Microsoft YaHei", sans-serif';
+          cctx.textAlign = 'center';
+          cctx.fillText(pk.label, px, py - 8);
+        });
+
+        // 当前动点位置
+        const curY = evalY(currentM);
+        const cx = mx(currentM), cy = my(curY);
+        cctx.save();
+        cctx.setLineDash([3, 3]);
+        cctx.strokeStyle = '#ea580c';
+        cctx.lineWidth = 1.5;
+        cctx.beginPath();
+        cctx.moveTo(cx, padT + ch);
+        cctx.lineTo(cx, cy);
+        cctx.stroke();
+        cctx.restore();
+
+        cctx.fillStyle = '#ea580c';
+        cctx.beginPath();
+        cctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+        cctx.fill();
+        cctx.strokeStyle = '#ffffff';
+        cctx.lineWidth = 2;
+        cctx.stroke();
+
+        // 端点刻度
+        cctx.fillStyle = '#475569';
+        cctx.font = '600 12px "Microsoft YaHei", sans-serif';
+        cctx.textAlign = 'left';
+        cctx.fillText(String(x0), padL, padT + ch + 16);
+        cctx.textAlign = 'right';
+        cctx.fillText(String(x1), padL + cw, padT + ch + 16);
+        cctx.fillText(fmt(y1, 0), padL - 6, padT + 8);
+        cctx.fillText(fmt(y0, 0), padL - 6, padT + ch);
+      }
+
+      function renderAll() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = geoCanvas.getBoundingClientRect();
+        const w = Math.max(300, rect.width);
+        const h = Math.max(300, rect.height);
+        geoCanvas.width = Math.round(w * dpr);
+        geoCanvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const s = SCENES[currentKey];
+        transform = computeTransform(w, h, s.view);
+
+        if (currentKey === 's1') renderScene1();
+        else if (currentKey === 's2') renderScene2();
+        else renderScene3();
+
+        updateMetrics();
+        renderChart();
+      }
+
+      // 触摸与鼠标拖拽（超大命中区 + 自动磁吸最值点）
+      function clampAndSnap(rawM) {
+        const s = SCENES[currentKey];
+        let m = Math.max(s.mMin, Math.min(s.mMax, rawM));
+        for (const sn of s.snaps) {
+          if (Math.abs(m - sn.m) < 0.055) {
+            m = sn.m;
+            break;
+          }
+        }
+        return m;
+      }
+
+      function updateFromPointer(e) {
+        const rect = geoCanvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const rawM = toMathX(sx);
+        currentM = clampAndSnap(rawM);
+        sliderEl.value = currentM;
+        renderAll();
+      }
+
+      geoCanvas.addEventListener('pointerdown', (e) => {
+        isDragging = true;
+        geoCanvas.classList.add('dragging');
+        geoCanvas.setPointerCapture(e.pointerId);
+        updateFromPointer(e);
+      });
+
+      geoCanvas.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        updateFromPointer(e);
+      });
+
+      function endDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        geoCanvas.classList.remove('dragging');
+        try { geoCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      geoCanvas.addEventListener('pointerup', endDrag);
+      geoCanvas.addEventListener('pointercancel', endDrag);
+
+      sliderEl.addEventListener('input', () => {
+        currentM = clampAndSnap(parseFloat(sliderEl.value));
+        renderAll();
+      });
+
+      // 标签切换
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentKey = btn.dataset.scene;
+          currentM = SCENES[currentKey].mInit;
+          buildSidebar();
+          renderAll();
+        });
+      });
+
+      // 重置本页
+      document.getElementById('btnReset').addEventListener('click', () => {
+        const s = SCENES[currentKey];
+        currentM = s.mInit;
+        Object.keys(s.state).forEach((k) => { s.state[k] = false; });
+        buildSidebar();
+        renderAll();
+      });
+
+      // 全屏切换
+      document.getElementById('btnFullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      });
+
+      window.addEventListener('resize', renderAll);
+
+      // 初始化
+      buildSidebar();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
