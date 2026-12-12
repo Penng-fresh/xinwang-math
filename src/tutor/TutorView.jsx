@@ -32,7 +32,7 @@ const QUICK_PROMPTS = [
   "不太会列式，再给一点提示",
 ];
 
-export default function TutorView({ onSwitchGrade, onGoExam, prefill, onConsumePrefill }) {
+export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, prefill, onConsumePrefill }) {
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [studentName, setStudentName] = useState("");
@@ -277,17 +277,23 @@ export default function TutorView({ onSwitchGrade, onGoExam, prefill, onConsumeP
 
       <div style={{ padding: "16px 16px 24px", maxWidth: 680, margin: "0 auto" }}>
         {/* 并列模式切换条 */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, background: "#ece4d4", padding: 4, borderRadius: 12, marginBottom: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 6, background: "#ece4d4", padding: 4, borderRadius: 12, marginBottom: 14 }}>
           <button
             onClick={onSwitchGrade}
-            style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 8px", fontSize: 13.5, fontWeight: 500, cursor: "pointer", fontFamily: "inherit" }}
+            style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
           >
-            ✍️ 计算题查错
+            ✍️ 计算查错
           </button>
           <button
-            style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 9, padding: "9px 8px", fontSize: 13.5, fontWeight: 700, cursor: "default", fontFamily: "inherit" }}
+            style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 700, cursor: "default", fontFamily: "inherit", whiteSpace: "nowrap" }}
           >
-            💡 拍照讲题（启发引导）
+            💡 拍照讲题
+          </button>
+          <button
+            onClick={() => onSwitchDemos && onSwitchDemos()}
+            style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+          >
+            🎬 动态课件
           </button>
         </div>
 

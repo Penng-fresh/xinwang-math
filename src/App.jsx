@@ -521,7 +521,7 @@ function ResultPanel({ result, defaultRevealSuggestion = false }) {
   );
 }
 
-function ParentView({ onGoExam, onSwitchTutor }) {
+function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
   const [image,setImage]=useState(null);
   const [preview,setPreview]=useState(null);
   const [studentName,setStudentName]=useState("");
@@ -596,9 +596,10 @@ function ParentView({ onGoExam, onSwitchTutor }) {
       </div>
       <div style={{padding:"16px 16px 20px",maxWidth:680,margin:"0 auto"}}>
         {onSwitchTutor&&(
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,background:"#ece4d4",padding:4,borderRadius:12,marginBottom:14}}>
-            <button style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:700,cursor:"default",fontFamily:"inherit"}}>✍️ 计算题查错</button>
-            <button onClick={()=>onSwitchTutor()} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 8px",fontSize:13.5,fontWeight:500,cursor:"pointer",fontFamily:"inherit"}}>💡 拍照讲题（启发引导）</button>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,background:"#ece4d4",padding:4,borderRadius:12,marginBottom:14}}>
+            <button style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:700,cursor:"default",fontFamily:"inherit",whiteSpace:"nowrap"}}>✍️ 计算查错</button>
+            <button onClick={()=>onSwitchTutor()} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:500,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>💡 拍照讲题</button>
+            <button onClick={()=>onSwitchDemos&&onSwitchDemos()} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:500,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>🎬 动态课件</button>
           </div>
         )}
         <div style={{background:"#fdf3dc",border:"1px solid #e8c870",borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:12.5,color:"#7a5a20",lineHeight:1.8}}>
@@ -774,14 +775,74 @@ function TeacherView({ onLogout, onAuthInvalid, password }) {
 }
 
 // ══════════════════════════════════════════════════
+//  动态交互课件列表页（主站并列第 3 标签）
+// ══════════════════════════════════════════════════
+function DemosView({ onSwitchGrade, onSwitchTutor, onGoExam }) {
+  const [grade, setGrade] = useState("全部");
+  const grades = ["全部", ...Array.from(new Set(DEMOS.map((d) => d.grade)))];
+  const items = grade === "全部" ? DEMOS : DEMOS.filter((d) => d.grade === grade);
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#f5f0e8", fontFamily: "'Noto Sans SC','PingFang SC',sans-serif", paddingBottom: 40 }}>
+      <div style={{ background: "#2a2218", padding: "14px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div>
+          <div style={{ fontSize: 10, letterSpacing: 3, color: "#6a5a3a", marginBottom: 2 }}>信望数理 · 彭老师</div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "#f0e8d0" }}>动态交互课件</div>
+        </div>
+        {onGoExam && (
+          <button onClick={onGoExam} style={{ background: "transparent", border: "1px solid rgba(240,232,208,0.25)", color: "#d0c0a0", borderRadius: 16, padding: "6px 14px", fontSize: 12, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+            考试答题卡上传 ›
+          </button>
+        )}
+      </div>
+
+      <div style={{ padding: "16px 16px 24px", maxWidth: 680, margin: "0 auto" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 6, background: "#ece4d4", padding: 4, borderRadius: 12, marginBottom: 14 }}>
+          <button onClick={onSwitchGrade} style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>✍️ 计算查错</button>
+          <button onClick={onSwitchTutor} style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>💡 拍照讲题</button>
+          <button style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 700, cursor: "default", fontFamily: "inherit", whiteSpace: "nowrap" }}>🎬 动态课件</button>
+        </div>
+
+        <div style={{ background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 12.5, color: "#7a5a20", lineHeight: 1.75 }}>
+          🎬 把课堂上难靠想象的动点、动角与函数最值做成可拖动网页，手机和电脑打开即用。如微信内提示「青少年模式」拦截，可点右上角「在浏览器打开」或换家长手机查看。
+        </div>
+
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+          {grades.map((g) => (
+            <button key={g} type="button" onClick={() => setGrade(g)} style={{ padding: "6px 16px", borderRadius: 20, fontSize: 12.5, fontWeight: 600, cursor: "pointer", border: grade === g ? "1px solid #2a2218" : "1px solid #d8c8a0", background: grade === g ? "#2a2218" : "#fff", color: grade === g ? "#f0e8d0" : "#6a5a3a", fontFamily: "inherit" }}>
+              {g}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {items.map((d) => (
+            <a key={d.href} href={d.href} style={{ textDecoration: "none", color: "inherit", background: "#fff", border: "1px solid #e0d0b0", borderLeft: "4px solid #c8860a", borderRadius: 12, padding: "16px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, boxShadow: "0 2px 6px rgba(42,34,24,0.05)" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "inline-block", fontSize: 11, fontWeight: 600, color: "#9a6608", background: "#fef3dc", padding: "2px 9px", borderRadius: 10, marginBottom: 7 }}>{d.tag}</div>
+                <div style={{ fontSize: 15.5, fontWeight: 700, color: "#2a2218", marginBottom: 5, lineHeight: 1.4 }}>{d.title}</div>
+                <div style={{ fontSize: 12.5, color: "#6a5a3a", lineHeight: 1.7 }}>{d.desc}</div>
+              </div>
+              <div style={{ flexShrink: 0, background: "#2a2218", color: "#fef3dc", padding: "8px 13px", borderRadius: 8, fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap" }}>打开 ›</div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════
 //  主入口 - 路由控制
 // ══════════════════════════════════════════════════
 export default function App() {
-  // 读取 URL 参数：?page=hw 直达课后作业，?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
+  // 读取 URL 参数：?page=demos 直达动态课件，?page=hw 直达课后作业，?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
   const initPageParam = new URLSearchParams(location.search).get("page");
   const initSavedPw = getSavedTeacherPassword();
   const [page, setPage] = useState(
-    initPageParam === "hw" || initPageParam === "homework"
+    initPageParam === "demos"
+      ? "demos"
+      : initPageParam === "hw" || initPageParam === "homework"
       ? "homework"
       : initPageParam === "teacher"
       ? (initSavedPw ? "teacher" : "login")
@@ -798,7 +859,7 @@ export default function App() {
       : initPageParam === "g8-daily-teacher"
       ? "g8-daily-teacher"
       : "tool"
-  ); // home | homework | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher | g8-daily | g8-daily-teacher
+  ); // home | demos | homework | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher | g8-daily | g8-daily-teacher
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [pwChecking, setPwChecking] = useState(false);
@@ -841,6 +902,17 @@ export default function App() {
     </>
   );
 
+  if (page === "demos") return (
+    <>
+      <GlobalStyle />
+      <DemosView
+        onSwitchGrade={() => setPage("tool")}
+        onSwitchTutor={() => { setTutorPrefill(null); setPage("tutor"); }}
+        onGoExam={() => setPage("exam")}
+      />
+    </>
+  );
+
   if (page === "tool") return (
     <>
       <GlobalStyle />
@@ -848,6 +920,7 @@ export default function App() {
         <ParentView
           onGoExam={() => setPage("exam")}
           onSwitchTutor={(prefill) => { setTutorPrefill(prefill && prefill.image ? prefill : null); setPage("tutor"); }}
+          onSwitchDemos={() => setPage("demos")}
         />
       </Suspense>
     </>
@@ -859,6 +932,7 @@ export default function App() {
       <Suspense fallback={<PageLoading />}>
         <TutorView
           onSwitchGrade={() => { setTutorPrefill(null); setPage("tool"); }}
+          onSwitchDemos={() => { setTutorPrefill(null); setPage("demos"); }}
           onGoExam={() => setPage("exam")}
           prefill={tutorPrefill}
           onConsumePrefill={() => setTutorPrefill(null)}
