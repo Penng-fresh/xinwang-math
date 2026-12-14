@@ -58,7 +58,7 @@ const STATUS_META = {
 };
 
 function compressPhoto(file) {
-  return compressImageFile(file, { maxSide: 1400, quality: 0.8 });
+  return compressImageFile(file, { maxSide: 1150, quality: 0.78 });
 }
 
 function getSavedName() {
@@ -254,7 +254,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
       const todoReq = pqs.filter(
         (q) => !q.optional && prog[q.id] !== "pass_first" && prog[q.id] !== "pass_fixed"
       );
-      const defaultPick = (todoReq.length > 0 ? todoReq : pqs.filter((q) => !q.optional)).slice(0, 4);
+      const defaultPick = (todoReq.length > 0 ? todoReq : pqs.filter((q) => !q.optional)).slice(0, 3);
       setSelectedQIds((defaultPick.length > 0 ? defaultPick : pqs.slice(0, 3)).map((q) => q.id));
     } catch (e) {
       setPackErr(e.message || "加载作业失败");
@@ -858,7 +858,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
                     {!sessionId ? (
                       <>
                         {/* 勾选本次提交题号 */}
-                        <div style={{ fontSize: 12, color: "#8a7a5a", marginBottom: 8 }}>勾选本次照片里包含的题号（支持一次拍多题）：</div>
+                        <div style={{ fontSize: 12, color: "#8a7a5a", marginBottom: 8 }}>勾选本次照片里包含的题号（建议每次拍 2～3 题，约 20～45 秒出结果最稳）：</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
                           {packDetail.photoQuestions.map((q) => {
                             const checked = selectedQIds.includes(q.id);
@@ -948,8 +948,15 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
                         />
 
                         {grading ? (
-                          <div style={{ background: "#2a2218", color: "#f0e8d0", borderRadius: 10, padding: "16px", textAlign: "center", fontSize: 13.5 }}>
-                            AI 正在对照彭老师批改要点逐行核对… 已用时 {gradingSec} 秒，请勿关闭页面
+                          <div style={{ background: "#2a2218", color: "#f0e8d0", borderRadius: 10, padding: "16px", textAlign: "center", fontSize: 13.5, lineHeight: 1.7 }}>
+                            <div style={{ fontWeight: 600 }}>
+                              {gradingSec < 10
+                                ? "正在识别手写步骤与题号…"
+                                : gradingSec < 25
+                                ? "AI 正在对照彭老师批改要点逐行验算…"
+                                : "多题逐行核对通常需要 25～60 秒，请耐心停留不要刷新…"}
+                            </div>
+                            <div style={{ fontSize: 12, color: "#c8b288", marginTop: 4 }}>已用时 {gradingSec} 秒</div>
                           </div>
                         ) : (
                           <button
