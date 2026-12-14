@@ -16,6 +16,40 @@ const NAME_KEY = "xw_ahw_student_name";
 const RECENT_NAMES_KEY = "recent_student_names";
 const MAX_UPLOAD_IMAGES = 3;
 
+const HW_GRADE_ALIAS = {
+  初一: "初一",
+  七年级: "初一",
+  g7: "初一",
+  "7": "初一",
+  初二: "初二",
+  八年级: "初二",
+  g8: "初二",
+  "8": "初二",
+  初三: "初三",
+  九年级: "初三",
+  g9: "初三",
+  "9": "初三",
+};
+
+function normalizeHwGrade(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  return HW_GRADE_ALIAS[s] || HW_GRADE_ALIAS[s.toLowerCase()] || "";
+}
+
+function getHwUrlParams() {
+  try {
+    const sp = new URLSearchParams(location.search);
+    return {
+      gid: (sp.get("gid") || "").trim(),
+      pack: (sp.get("pack") || "").trim(),
+      grade: normalizeHwGrade(sp.get("grade")),
+    };
+  } catch {
+    return { gid: "", pack: "", grade: "" };
+  }
+}
+
 const STATUS_META = {
   pass_first: { text: "一次通过", bg: "#e6f5ea", border: "#7bc48a", color: "#226b34" },
   pass_fixed: { text: "订正通过", bg: "#e5f1fc", border: "#7cb0e6", color: "#1d568f" },
@@ -52,12 +86,20 @@ function saveStudentIdentity(gid, name) {
 }
 
 export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, onOpenLegacy }) {
+  const urlParamsRef = useRef(getHwUrlParams());
+  const urlGid = urlParamsRef.current.gid;
+  const urlPack = urlParamsRef.current.pack;
+  const urlGrade = urlParamsRef.current.grade;
+  const autoOpenedPackRef = useRef(false);
+
   const [groups, setGroups] = useState([]);
   const [packs, setPacks] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogErr, setCatalogErr] = useState("");
+  const [packLockedGid, setPackLockedGid] = useState("");
 
   const [selectedGid, setSelectedGid] = useState(() => {
+    if (urlGid) return urlGid;
     try {
       return localStorage.getItem(GID_KEY) || "";
     } catch {
@@ -117,8 +159,34 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
       const res = await fetch("/api/tutor?scope=ahw&action=catalog");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "加载作业列表失败");
-      setGroups(Array.isArray(data.groups) ? data.groups : []);
-      setPacks(Array.isArray(data.packs) ? data.packs : []);
+      const loadedGroups = Array.isArray(data.groups) ? data.groups : [];
+      const loadedPacks = Array.isArray(data.packs) ? data.packs : [];
+      setGroups(loadedGroups);
+      setPacks(loadedPacks);
+
+      // 按 URL 专属参数自动锁定班次/年级并直达指定作业包
+      let resolvedGid = urlGid || "";
+      const targetPack = urlPack ? loadedPacks.find((p) => p.id === urlPack) : null;
+      if (!resolvedGid && targetPack && Array.isArray(targetPack.groupIds) && targetPack.groupIds.length === 1) {
+        resolvedGid = targetPack.groupIds[0];
+        setPackLockedGid(resolvedGid);
+      }
+      if (!resolvedGid && urlGrade) {
+        const gradeGroups = loadedGroups.filter((g) => g.grade === urlGrade);
+        if (gradeGroups.length === 1) {
+          resolvedGid = gradeGroups[0].gid;
+        } else if (gradeGroups.length > 1) {
+          setSelectedGid((prev) => (gradeGroups.some((g) => g.gid === prev) ? prev : gradeGroups[0].gid));
+        }
+      }
+      if (resolvedGid) {
+        setSelectedGid(resolvedGid);
+        saveStudentIdentity(resolvedGid, studentName.trim());
+      }
+      if (targetPack && !autoOpenedPackRef.current) {
+        autoOpenedPackRef.current = true;
+        openPack(targetPack.id, resolvedGid);
+      }
     } catch (e) {
       setCatalogErr(e.message || "网络异常，请刷新重试");
     } finally {
@@ -153,7 +221,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
     setActionErr("");
   };
 
-  const openPack = async (packId) => {
+  const openPack = async (packId, overrideGid) => {
     setActivePackId(packId);
     setPackDetail(null);
     setPackLoading(true);
@@ -164,13 +232,14 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
     setSelectedQIds([]);
     resetPhotoSession();
 
+    const effectiveGid = overrideGid !== undefined ? overrideGid : selectedGid;
     const cleanName = studentName.trim();
-    saveStudentIdentity(selectedGid, cleanName);
+    saveStudentIdentity(effectiveGid, cleanName);
 
     try {
       const qs = new URLSearchParams({ scope: "ahw", action: "pack", packId });
       if (cleanName) qs.set("studentName", cleanName);
-      if (selectedGid) qs.set("gid", selectedGid);
+      if (effectiveGid) qs.set("gid", effectiveGid);
       const res = await fetch(`/api/tutor?${qs.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "加载作业失败");
@@ -199,10 +268,28 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
     saveStudentIdentity(gid, studentName.trim());
   };
 
+  // URL 专属入口隔离：带 gid/grade/单班 pack 时仅展示本班/本年级，杜绝家长点错年级
+  const lockedGid = urlGid || packLockedGid;
+  const visibleGroups = lockedGid
+    ? groups.filter((g) => g.gid === lockedGid)
+    : urlGrade
+    ? groups.filter((g) => g.grade === urlGrade)
+    : groups;
+  const isScopeLocked = Boolean(lockedGid || urlGrade);
+  const currentGroupObj = groups.find((g) => g.gid === selectedGid) || visibleGroups[0] || null;
+  const inferredGrade = urlGrade || (currentGroupObj && currentGroupObj.grade) || "";
+
   const filteredPacks = packs.filter((p) => {
-    if (!selectedGid) return true;
-    if (!Array.isArray(p.groupIds) || p.groupIds.length === 0) return true;
-    return p.groupIds.includes(selectedGid);
+    if (selectedGid) {
+      if (!Array.isArray(p.groupIds) || p.groupIds.length === 0) return !isScopeLocked;
+      return p.groupIds.includes(selectedGid);
+    }
+    if (urlGrade) {
+      const allowedIds = new Set(visibleGroups.map((g) => g.gid));
+      if (!Array.isArray(p.groupIds) || p.groupIds.length === 0) return false;
+      return p.groupIds.some((id) => allowedIds.has(id));
+    }
+    return true;
   });
 
   // ── 提交选填部分 ──
@@ -465,31 +552,39 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
             ✍️ 计算查错
           </button>
           <button
-            onClick={onSwitchTutor}
+            onClick={() => onSwitchTutor && onSwitchTutor(inferredGrade)}
             style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
           >
             💡 拍照讲题
           </button>
         </div>
 
-        {/* 班次与姓名栏（记住在本机） */}
+        {/* 班次与姓名栏（记住在本机；专属链接自动锁班次，不露其他年级） */}
         <div style={{ background: "#fff", border: "1px solid #e0d0b0", borderRadius: 12, padding: "12px 14px", marginBottom: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: groups.length > 0 ? "1fr 1fr" : "1fr", gap: 8 }}>
-            {groups.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: visibleGroups.length > 0 ? "1fr 1fr" : "1fr", gap: 8 }}>
+            {visibleGroups.length > 0 && (
               <div>
-                <div style={{ fontSize: 11, color: "#8a7a5a", marginBottom: 4 }}>选择班次</div>
-                <select
-                  value={selectedGid}
-                  onChange={(e) => handleSelectGid(e.target.value)}
-                  style={{ width: "100%", background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 8, padding: "8px 10px", fontSize: 13.5, color: "#2a2218", outline: "none", fontFamily: "inherit" }}
-                >
-                  <option value="">全部班次</option>
-                  {groups.map((g) => (
-                    <option key={g.gid} value={g.gid}>
-                      {[g.grade, g.name].filter(Boolean).join(" ")}
-                    </option>
-                  ))}
-                </select>
+                <div style={{ fontSize: 11, color: "#8a7a5a", marginBottom: 4 }}>
+                  {isScopeLocked && visibleGroups.length === 1 ? "当前班次（专属链接已锁定）" : "选择班次"}
+                </div>
+                {isScopeLocked && visibleGroups.length === 1 ? (
+                  <div style={{ width: "100%", background: "#f5ebd6", border: "1px solid #dfd0b0", borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, color: "#5a4218" }}>
+                    {[visibleGroups[0].grade, visibleGroups[0].name].filter(Boolean).join(" ")}
+                  </div>
+                ) : (
+                  <select
+                    value={selectedGid}
+                    onChange={(e) => handleSelectGid(e.target.value)}
+                    style={{ width: "100%", background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 8, padding: "8px 10px", fontSize: 13.5, color: "#2a2218", outline: "none", fontFamily: "inherit" }}
+                  >
+                    {!isScopeLocked && <option value="">全部班次</option>}
+                    {visibleGroups.map((g) => (
+                      <option key={g.gid} value={g.gid}>
+                        {[g.grade, g.name].filter(Boolean).join(" ")}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             )}
             <div>
@@ -568,23 +663,27 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
               </div>
             )}
 
-            {/* 兼容现有两套正在试跑的专项作业入口 */}
-            {onOpenLegacy && (
+            {/* 兼容现有两套正在试跑的专项作业入口（专属链接按对应年级隔离，不跨年级露出） */}
+            {onOpenLegacy && (!isScopeLocked || inferredGrade === "初三" || inferredGrade === "初二") && (
               <div style={{ marginTop: 18, background: "#faf6ee", border: "1px solid #e4d6bc", borderRadius: 12, padding: "12px 14px" }}>
                 <div style={{ fontSize: 11.5, color: "#8a7a5a", marginBottom: 8 }}>专项练习直达入口</div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button
-                    onClick={() => onOpenLegacy("quad-hw")}
-                    style={{ background: "#fff", border: "1px solid #d8c8a0", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, color: "#4a3a20", cursor: "pointer", fontFamily: "inherit" }}
-                  >
-                    初三 · 二次函数应用题巩固 ›
-                  </button>
-                  <button
-                    onClick={() => onOpenLegacy("g8-daily")}
-                    style={{ background: "#fff", border: "1px solid #d8c8a0", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, color: "#4a3a20", cursor: "pointer", fontFamily: "inherit" }}
-                  >
-                    初二 · 二元一次方程组每日练 ›
-                  </button>
+                  {(!isScopeLocked || inferredGrade === "初三") && (
+                    <button
+                      onClick={() => onOpenLegacy("quad-hw")}
+                      style={{ background: "#fff", border: "1px solid #d8c8a0", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, color: "#4a3a20", cursor: "pointer", fontFamily: "inherit" }}
+                    >
+                      初三 · 二次函数应用题巩固 ›
+                    </button>
+                  )}
+                  {(!isScopeLocked || inferredGrade === "初二") && (
+                    <button
+                      onClick={() => onOpenLegacy("g8-daily")}
+                      style={{ background: "#fff", border: "1px solid #d8c8a0", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, color: "#4a3a20", cursor: "pointer", fontFamily: "inherit" }}
+                    >
+                      初二 · 二元一次方程组每日练 ›
+                    </button>
+                  )}
                 </div>
               </div>
             )}

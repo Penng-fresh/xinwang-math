@@ -22,10 +22,23 @@ export default function TutorInbox({ password }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all"); // all | followup | revealed
+  const [gradeFilter, setGradeFilter] = useState("all"); // all | 初一 | 初二 | 初三 | 小学高年级 | none
+  const [copiedGrade, setCopiedGrade] = useState("");
   const [selected, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [viewer, setViewer] = useState(null);
+
+  const copyTutorGradeLink = async (g) => {
+    const url = `${window.location.origin}/?page=tutor&grade=${encodeURIComponent(g)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedGrade(g);
+      setTimeout(() => setCopiedGrade((cur) => (cur === g ? "" : cur)), 2500);
+    } catch {
+      window.prompt(`请复制「${g}」专属讲题链接：`, url);
+    }
+  };
 
   const loadList = async () => {
     setLoading(true);
@@ -94,22 +107,94 @@ export default function TutorInbox({ password }) {
     }
   };
 
-  const followUpTotal = list.filter((x) => (x.followUpCount || 0) > 0).length;
-  const revealedTotal = list.filter((x) => x.revealedAnswer).length;
+  const gradeFiltered = list.filter((item) => {
+    if (gradeFilter === "all") return true;
+    if (gradeFilter === "none") return !item.grade;
+    return item.grade === gradeFilter;
+  });
 
-  const filtered = list.filter((item) => {
+  const followUpTotal = gradeFiltered.filter((x) => (x.followUpCount || 0) > 0).length;
+  const revealedTotal = gradeFiltered.filter((x) => x.revealedAnswer).length;
+
+  const filtered = gradeFiltered.filter((item) => {
     if (filter === "followup") return (item.followUpCount || 0) > 0;
     if (filter === "revealed") return Boolean(item.revealedAnswer);
     return true;
   });
 
+  const gradeCounts = {
+    all: list.length,
+    初一: list.filter((x) => x.grade === "初一").length,
+    初二: list.filter((x) => x.grade === "初二").length,
+    初三: list.filter((x) => x.grade === "初三").length,
+    小学高年级: list.filter((x) => x.grade === "小学高年级").length,
+    none: list.filter((x) => !x.grade).length,
+  };
+
   return (
     <div>
-      {/* 筛选条 + 刷新 */}
+      {/* 一键复制分年级讲题专属链接 */}
+      <div style={{ background: "#fdf6e4", border: "1px solid #e8c870", borderRadius: 10, padding: "8px 12px", marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 12, color: "#7a5a20", fontWeight: 600 }}>📋 发群专属讲题链接（自动锁年级）：</span>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {["初一", "初二", "初三"].map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => copyTutorGradeLink(g)}
+              style={{
+                background: copiedGrade === g ? "#226b34" : "#fff",
+                color: copiedGrade === g ? "#fff" : "#5a4218",
+                border: "1px solid " + (copiedGrade === g ? "#226b34" : "#d8c088"),
+                borderRadius: 14,
+                padding: "3px 10px",
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: "pointer",
+                fontFamily: "inherit",
+              }}
+            >
+              {copiedGrade === g ? `✓ 已复制${g}` : `复制${g}链接`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 年级筛选条 */}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+        {[
+          ["all", `全部年级 (${gradeCounts.all})`],
+          ["初一", `初一 (${gradeCounts.初一})`],
+          ["初二", `初二 (${gradeCounts.初二})`],
+          ["初三", `初三 (${gradeCounts.初三})`],
+          ...(gradeCounts.小学高年级 > 0 ? [["小学高年级", `小学 (${gradeCounts.小学高年级})`]] : []),
+          ...(gradeCounts.none > 0 ? [["none", `历史未标注 (${gradeCounts.none})`]] : []),
+        ].map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setGradeFilter(k)}
+            style={{
+              background: gradeFilter === k ? "#e8a030" : "#faf6ee",
+              color: gradeFilter === k ? "#fff" : "#6a5a3a",
+              border: "1px solid " + (gradeFilter === k ? "#e8a030" : "#dfd2b8"),
+              borderRadius: 16,
+              padding: "4px 11px",
+              fontSize: 11.5,
+              fontWeight: gradeFilter === k ? 700 : 400,
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 状态筛选条 + 刷新 */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {[
-            ["all", `全部 (${list.length})`],
+            ["all", `全部 (${gradeFiltered.length})`],
             ["followup", `有追问 (${followUpTotal})`],
             ["revealed", `已看答案 (${revealedTotal})`],
           ].map(([k, label]) => (
@@ -172,6 +257,11 @@ export default function TutorInbox({ password }) {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
                       <span style={{ fontWeight: 700, fontSize: 14.5, color: "#2a2218" }}>{item.studentName}</span>
+                      {item.grade && (
+                        <span style={{ background: "#2a2218", color: "#f0e8d0", fontSize: 10.5, padding: "1px 8px", borderRadius: 10, fontWeight: 600 }}>
+                          {item.grade}
+                        </span>
+                      )}
                       {item.topic && (
                         <span style={{ background: "#f0e8d0", color: "#7a5a20", fontSize: 10.5, padding: "1px 8px", borderRadius: 10, fontWeight: 600 }}>
                           {item.topic}
@@ -272,6 +362,20 @@ export default function TutorInbox({ password }) {
                                 <div style={{ fontSize: 11, fontWeight: 700, color: "#2563eb", marginBottom: 4 }}>
                                   🙋 {detail.studentName} 追问 · {fmtTime(m.ts)}
                                 </div>
+                                {m.image && (
+                                  <img
+                                    src={m.image}
+                                    alt="学生手写草稿"
+                                    onClick={() =>
+                                      setViewer({
+                                        items: [{ dataUrl: m.image, label: `${detail.studentName || "学生"} · 追问草稿图` }],
+                                        index: 0,
+                                        title: `${detail.studentName || "学生"} · 追问草稿图`,
+                                      })
+                                    }
+                                    style={{ maxWidth: "100%", maxHeight: 180, borderRadius: 6, border: "1px solid #93c5fd", display: "block", marginBottom: 6, cursor: "zoom-in", background: "#fff" }}
+                                  />
+                                )}
                                 <div style={{ lineHeight: 1.7, wordBreak: "break-word" }}>{m.text}</div>
                               </div>
                             );

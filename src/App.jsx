@@ -865,6 +865,7 @@ export default function App() {
   const [pwChecking, setPwChecking] = useState(false);
   const [teacherPassword, setTeacherPassword] = useState(initSavedPw); // 登录成功后保存（并持久化到当前浏览器 localStorage），用于后续调用云端接口
   const [tutorPrefill, setTutorPrefill] = useState(null);
+  const [tutorGrade, setTutorGrade] = useState("");
 
   const handleLogin = async () => {
     setPwChecking(true);
@@ -894,7 +895,7 @@ export default function App() {
       <Suspense fallback={<PageLoading />}>
         <HomeworkHub
           onSwitchGrade={() => setPage("tool")}
-          onSwitchTutor={() => { setTutorPrefill(null); setPage("tutor"); }}
+          onSwitchTutor={(g) => { setTutorPrefill(null); if (g) setTutorGrade(g); setPage("tutor"); }}
           onGoExam={() => setPage("exam")}
           onOpenLegacy={(target) => setPage(target)}
         />
@@ -936,6 +937,7 @@ export default function App() {
           onGoExam={() => setPage("exam")}
           prefill={tutorPrefill}
           onConsumePrefill={() => setTutorPrefill(null)}
+          lockedGrade={tutorGrade}
         />
       </Suspense>
     </>

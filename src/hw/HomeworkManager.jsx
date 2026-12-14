@@ -92,6 +92,31 @@ export default function HomeworkManager({ password }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
+  const [copiedKey, setCopiedKey] = useState("");
+
+  const copyExclusiveLink = async (key, url, label) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedKey(key);
+      setNotice(`已复制「${label}」专属链接：${url}`);
+      setTimeout(() => setCopiedKey((cur) => (cur === key ? "" : cur)), 2500);
+    } catch {
+      window.prompt(`请复制「${label}」专属链接：`, url);
+    }
+  };
+
+  const buildPackLink = (p) => {
+    const qs = new URLSearchParams({ page: "hw" });
+    if (Array.isArray(p.groupIds) && p.groupIds.length === 1) {
+      qs.set("gid", p.groupIds[0]);
+    } else if (Array.isArray(p.groupIds) && p.groupIds.length > 1) {
+      const matched = groups.filter((g) => p.groupIds.includes(g.gid));
+      const grades = Array.from(new Set(matched.map((g) => g.grade).filter(Boolean)));
+      if (grades.length === 1) qs.set("grade", grades[0]);
+    }
+    qs.set("pack", p.id);
+    return `${window.location.origin}/?${qs.toString()}`;
+  };
 
   // 子页面：list | editor | stats
   const [mode, setMode] = useState("list");
@@ -594,6 +619,40 @@ export default function HomeworkManager({ password }) {
                 </button>
               </div>
 
+              {/* 分班专属作业入口链接快捷复制（家长点开只看本班，不串年级） */}
+              {groups.length > 0 && (
+                <div style={{ background: "#fdf6e4", border: "1px solid #e8c870", borderRadius: 10, padding: "8px 12px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 12, color: "#7a5a20", fontWeight: 600 }}>📋 发群专属作业链接（自动锁班次）：</span>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {groups.map((g) => {
+                      const label = [g.grade, g.name].filter(Boolean).join(" ");
+                      const url = `${window.location.origin}/?page=hw&gid=${encodeURIComponent(g.gid)}`;
+                      const k = `gid_${g.gid}`;
+                      return (
+                        <button
+                          key={g.gid}
+                          type="button"
+                          onClick={() => copyExclusiveLink(k, url, label)}
+                          style={{
+                            background: copiedKey === k ? "#226b34" : "#fff",
+                            color: copiedKey === k ? "#fff" : "#5a4218",
+                            border: "1px solid " + (copiedKey === k ? "#226b34" : "#d8c088"),
+                            borderRadius: 14,
+                            padding: "3px 10px",
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                          }}
+                        >
+                          {copiedKey === k ? "✓ 已复制" : label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {loading ? (
                 <div style={{ textAlign: "center", padding: 30, color: "#8a7a5a" }}>加载中…</div>
               ) : packs.length === 0 ? (
@@ -638,6 +697,23 @@ export default function HomeworkManager({ password }) {
                           style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 7, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
                         >
                           查看完成与未交 →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyExclusiveLink(`pack_${p.id}`, buildPackLink(p), p.title)}
+                          style={{
+                            background: copiedKey === `pack_${p.id}` ? "#226b34" : "#fdf6e4",
+                            color: copiedKey === `pack_${p.id}` ? "#fff" : "#7a5a20",
+                            border: "1px solid " + (copiedKey === `pack_${p.id}` ? "#226b34" : "#e8c870"),
+                            borderRadius: 7,
+                            padding: "6px 11px",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                          }}
+                        >
+                          {copiedKey === `pack_${p.id}` ? "✓ 已复制链接" : "📋 复制直达链接"}
                         </button>
                         <button
                           type="button"
