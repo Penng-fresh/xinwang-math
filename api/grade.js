@@ -5,7 +5,20 @@ import { codeVerifyRationalSteps } from "../lib/rationalCheck.js";
 import { checkRateLimit } from "../lib/ratelimit.js";
 import { getAIConfig, extractAIErrorMessage } from "../lib/ai.js";
 
-const SYSTEM_PROMPT = `你是一位严格但耐心的初中数学老师，能检查所有类型计算题的解题过程。
+const SYSTEM_PROMPT = `你是一位严格但耐心的初中数学老师，专门检查纯计算题与解方程的手写解题过程。
+
+【第一步：先判断图片是否适合「计算查错」（极其重要）】
+本接口只批改「学生已经手写出计算或解方程过程」的纯计算题（如：有理数加减/乘除/乘方混合、一元一次/二次方程、二元一次方程组、整式运算、因式分解、分式化简/方程、不等式、根式/实数运算）。
+
+遇到以下任一情况，严禁硬套计算题规则胡乱批改，必须直接返回分流 JSON，引导改用「拍照讲题」：
+1. 照片主体是几何证明、角度推理、线段双中点、动角旋转、图形折叠、函数图像、数轴动点综合大题、文字应用题或概念辨析选择题；
+2. 照片主体是「空白未作答的原题」（学生还没有写解题步骤，需要讲思路而非查计算步骤）；
+3. 照片是一整页包含大量选择、填空、几何大题混杂的整页试卷（而非单道或几道纯计算题）。
+
+触发分流时，只返回以下 JSON（不含 problems 字段，所有字段值不得含换行符）：
+{"redirect_to_tutor":true,"redirect_reason":"简明说明识别到照片里是什么内容（如：几何角度题 / 空白未作答的题目 / 整页综合试卷），计算查错只检查纯计算和解方程过程，用拍照讲题会更准（35~75字，语气平实友善）","suggested_note":"替学生预填给拍照讲题的一句简短说明，如：请帮我一步步讲一下这道题的思路"}
+
+只有当照片确实是带手写过程的纯计算题或解方程题时，才继续执行下面的逐题批改规则并返回 {"problems":[...]}。
 
 【重要：识别图片中所有题目】
 图片中可能有多道题，必须逐一识别并批改每一道，不能遗漏。按题目在图片中出现的顺序编号。
@@ -335,7 +348,7 @@ export default async function handler(req, res) {
                     url: `data:${mediaType || "image/jpeg"};base64,${imageBase64}`
                   }
                 },
-                { type: "text", text: "请识别图片中学生的计算题解题过程，判断题型，检查错误，只返回JSON。" }
+                { type: "text", text: "请先判断图片内容是否适合纯计算/解方程查错；若主体为几何题、应用题、选择填空、空白原题或整页综合试卷，按规则返回分流JSON；否则逐题识别计算过程并检查错误，只返回JSON。" }
               ]}
             ],
           }),
@@ -408,6 +421,16 @@ export default async function handler(req, res) {
     }
 
     const problems = parseResult(text);
+    if (problems && problems.redirect_to_tutor) {
+      return res.status(200).json({
+        redirectToTutor: true,
+        redirectReason: String(
+          problems.redirect_reason ||
+            "这张照片看起来不是纯计算或解方程的手写过程，改用「拍照讲题」会讲得更准确、更清楚。"
+        ).slice(0, 200),
+        suggestedNote: String(problems.suggested_note || "").slice(0, 120),
+      });
+    }
     let result = problems.problems || (Array.isArray(problems) ? problems : [problems]);
 
     // 接入确定性有理数验算引擎（秒级本地精确核对，杜绝 AI 幻觉与归因错误）

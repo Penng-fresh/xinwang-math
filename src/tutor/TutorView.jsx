@@ -137,7 +137,7 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
   const [grade, setGrade] = useState(() => lockedGrade || getSavedGrade());
   const [recentNames, setRecentNames] = useState([]);
   const [note, setNote] = useState("");
-  const [fromGradeTip, setFromGradeTip] = useState(false);
+  const [fromGradeTip, setFromGradeTip] = useState("");
 
   // 进行中的讲题会话状态
   const [sessionId, setSessionId] = useState("");
@@ -242,8 +242,8 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
       setImage(prefill.image);
       setPreview(prefill.preview);
       if (prefill.studentName) setStudentName(prefill.studentName);
-      if (prefill.note) setNote(prefill.note);
-      setFromGradeTip(true);
+      setNote(prefill.note || "");
+      setFromGradeTip(prefill.fromRedirect ? "redirect" : "grade");
       setError("");
       if (onConsumePrefill) onConsumePrefill();
     }
@@ -548,15 +548,15 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
         {/* 并列模式切换条 */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 6, background: "#ece4d4", padding: 4, borderRadius: 12, marginBottom: 14 }}>
           <button
+            style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 700, cursor: "default", fontFamily: "inherit", whiteSpace: "nowrap" }}
+          >
+            💡 拍照讲题
+          </button>
+          <button
             onClick={onSwitchGrade}
             style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
           >
             ✍️ 计算查错
-          </button>
-          <button
-            style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 700, cursor: "default", fontFamily: "inherit", whiteSpace: "nowrap" }}
-          >
-            💡 拍照讲题
           </button>
           <button
             onClick={() => onSwitchDemos && onSwitchDemos()}
@@ -577,7 +577,9 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
 
             {fromGradeTip && (
               <div style={{ background: "#e8f5e8", border: "1px solid #90c890", borderRadius: 10, padding: "9px 14px", marginBottom: 12, fontSize: 12.5, color: "#2d6a2d", lineHeight: 1.7 }}>
-                ✓ 已带入刚才的计算题照片与错因说明，直接点下方「开始讲题」就能继续追问。
+                {fromGradeTip === "redirect"
+                  ? "✓ 已带入刚才的照片，确认年级后点下方「开始讲题」即可（如果拍了一整页，建议先点图片右上角重拍单道卡壳的题）。"
+                  : "✓ 已带入刚才的计算题照片与错因说明，直接点下方「开始讲题」就能继续追问。"}
               </div>
             )}
 

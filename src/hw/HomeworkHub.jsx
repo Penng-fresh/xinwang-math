@@ -546,16 +546,16 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
             📝 课后作业
           </button>
           <button
-            onClick={onSwitchGrade}
-            style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
-          >
-            ✍️ 计算查错
-          </button>
-          <button
             onClick={() => onSwitchTutor && onSwitchTutor(inferredGrade)}
             style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
           >
             💡 拍照讲题
+          </button>
+          <button
+            onClick={onSwitchGrade}
+            style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+          >
+            ✍️ 计算查错
           </button>
         </div>
 

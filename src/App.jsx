@@ -526,6 +526,7 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
   const [preview,setPreview]=useState(null);
   const [studentName,setStudentName]=useState("");
   const [result,setResult]=useState(null);
+  const [redirectInfo,setRedirectInfo]=useState(null);
   const [loading,setLoading]=useState(false);
   const [loadingMsg,setLoadingMsg]=useState("");
   const [loadingSec,setLoadingSec]=useState(0);
@@ -540,9 +541,9 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
 
   useEffect(()=>{ const list=getRecentNames(); setRecentNames(list); if(list[0])setStudentName(list[0]); },[]);
 
-  const processFile=async(file)=>{ if(!isLikelyImageFile(file)){setError("请上传图片文件");return;} setError("正在压缩图片..."); try{const c=await compressImage(file);setImage({data:c.data,mediaType:c.mediaType});setPreview(c.preview);setResult(null);setSaved(false);setError(c.isLandscape?"⚠️ 检测到这张照片是横着拍的，文字会变成竖排，AI容易看错数字。建议删除重拍：手机竖直拿、文字方向跟平时写字一样。":"");}catch(e){setError("图片处理失败："+e.message);} };
+  const processFile=async(file)=>{ if(!isLikelyImageFile(file)){setError("请上传图片文件");return;} setError("正在压缩图片..."); try{const c=await compressImage(file);setImage({data:c.data,mediaType:c.mediaType});setPreview(c.preview);setResult(null);setRedirectInfo(null);setSaved(false);setError(c.isLandscape?"⚠️ 检测到这张照片是横着拍的，文字会变成竖排，AI容易看错数字。建议删除重拍：手机竖直拿、文字方向跟平时写字一样。":"");}catch(e){setError("图片处理失败："+e.message);} };
 
-  const handleCheck=async()=>{ if(!image){setError("请先上传照片");return;} if(!studentName.trim()){setError("请先填写学生姓名（填一次后手机会自动记住，方便彭老师查看）");return;} setError("");setLoading(true);setResult(null);setSaved(false); setLoadingSec(0);
+  const handleCheck=async()=>{ if(!image){setError("请先上传照片");return;} if(!studentName.trim()){setError("请先填写学生姓名（填一次后手机会自动记住，方便彭老师查看）");return;} setError("");setLoading(true);setResult(null);setRedirectInfo(null);setSaved(false); setLoadingSec(0);
     let idx=0;setLoadingMsg(msgs[0]);
     const msgTimer=setInterval(()=>{idx=Math.min(idx+1,msgs.length-1);setLoadingMsg(msgs[idx]);},6000); // 前4条按6秒推进，到第5条后停住循环重复同一句，不再快速轮播造成"卡住"的错觉
     const secTimer=setInterval(()=>{setLoadingSec(s=>s+1);},1000);
@@ -551,6 +552,14 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
       if(!res.ok){const d=await res.json().catch(()=>({}));const dbg=d?.debugRaw?("\n[调试信息]"+d.debugRaw):"";throw new Error("批改服务出错："+(d?.error||res.statusText)+dbg);}
       const data=await res.json();
       if(data.error){throw new Error(data.error);} // 状态码200但业务上仍算失败的情况（如"检测到多道题目"提示）也要在这里被捕获
+      if(data.redirectToTutor){
+        if(studentName.trim())addRecentName(studentName.trim());
+        setRedirectInfo({
+          reason: data.redirectReason || "这张照片看起来不是纯计算或解方程的手写过程，改用「拍照讲题」会更准确。",
+          suggestedNote: data.suggestedNote || "",
+        });
+        return;
+      }
       const text=data.text||"";
       const problems=parseMultiResult(text);
       setResult(problems);
@@ -571,7 +580,18 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
     }finally{clearInterval(msgTimer);clearInterval(secTimer);setLoading(false);}
   };
 
-  const reset=()=>{setPreview(null);setImage(null);setResult(null);setSaved(false);setError("");};
+  const reset=()=>{setPreview(null);setImage(null);setResult(null);setRedirectInfo(null);setSaved(false);setError("");};
+
+  const handleRedirectToTutor=()=>{
+    if(!onSwitchTutor||!image||!preview)return;
+    onSwitchTutor({
+      image,
+      preview,
+      studentName: studentName.trim(),
+      note: (redirectInfo&&redirectInfo.suggestedNote)||"",
+      fromRedirect: true,
+    });
+  };
 
   const handleFollowUpInTutor=()=>{
     if(!onSwitchTutor||!image||!preview)return;
@@ -590,20 +610,27 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
       <div style={{background:"#2a2218",padding:"14px 20px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
         <div>
           <div style={{fontSize:10,letterSpacing:3,color:"#6a5a3a",marginBottom:2}}>信望数理 · 彭老师</div>
-          <div style={{fontSize:18,fontWeight:700,color:"#f0e8d0"}}>计算题解题检查</div>
+          <div style={{fontSize:18,fontWeight:700,color:"#f0e8d0"}}>纯计算与解方程查错</div>
         </div>
         {onGoExam&&<button onClick={onGoExam} style={{background:"transparent",border:"1px solid rgba(240,232,208,0.25)",color:"#d0c0a0",borderRadius:16,padding:"6px 14px",fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>考试答题卡上传 ›</button>}
       </div>
       <div style={{padding:"16px 16px 20px",maxWidth:680,margin:"0 auto"}}>
         {onSwitchTutor&&(
           <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6,background:"#ece4d4",padding:4,borderRadius:12,marginBottom:14}}>
-            <button style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:700,cursor:"default",fontFamily:"inherit",whiteSpace:"nowrap"}}>✍️ 计算查错</button>
             <button onClick={()=>onSwitchTutor()} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:500,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>💡 拍照讲题</button>
+            <button style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:700,cursor:"default",fontFamily:"inherit",whiteSpace:"nowrap"}}>✍️ 计算查错</button>
             <button onClick={()=>onSwitchDemos&&onSwitchDemos()} style={{background:"transparent",color:"#6a5a3a",border:"none",borderRadius:9,padding:"9px 4px",fontSize:13,fontWeight:500,cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>🎬 动态课件</button>
           </div>
         )}
-        <div style={{background:"#fdf3dc",border:"1px solid #e8c870",borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:12.5,color:"#7a5a20",lineHeight:1.8}}>
-          ⚠️ <b>批改结果由 AI 自动生成，仅供参考，不代表最终标准答案。</b>AI 是根据规则和概率去判断解题过程，可能出现误判。如果发现批改结果和实际情况不符，欢迎随时联系彭老师核实，我会及时修正。
+        <div style={{background:"#fdf3dc",border:"1px solid #e8c870",borderRadius:10,padding:"11px 14px",marginBottom:14,fontSize:12.5,color:"#7a5a20",lineHeight:1.8}}>
+          <div style={{marginBottom:4}}>
+            📌 <b>仅限纯计算题与解方程（建议每次拍 1～3 题手写过程）。</b>如果是<b>几何题、应用题、选择填空、整页试卷或还没动笔的题</b>，请改用左侧
+            {onSwitchTutor ? (
+              <button type="button" onClick={()=>onSwitchTutor()} style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:6,padding:"2px 8px",margin:"0 4px",fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>💡 拍照讲题</button>
+            ) : "「拍照讲题」"}
+            单题拍，讲解更准确。
+          </div>
+          <div style={{fontSize:11.5,color:"#8a6a30"}}>⚠️ 批改结果由 AI 自动生成，仅供参考；如发现误判，欢迎随时联系彭老师核实。</div>
         </div>
         {!preview&&(
           <div style={{marginBottom:14}}>
@@ -626,8 +653,8 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
         {!preview?(
           <div onDrop={(e)=>{e.preventDefault();setDragOver(false);if(e.dataTransfer.files[0])processFile(e.dataTransfer.files[0]);}} onDragOver={(e)=>{e.preventDefault();setDragOver(true);}} onDragLeave={()=>setDragOver(false)} onClick={()=>fileRef.current&&fileRef.current.click()} style={{border:"2px dashed "+(dragOver?"#e8a030":"#c8b898"),borderRadius:16,background:dragOver?"#fdf5e0":"#faf6ee",padding:"40px 20px",textAlign:"center",cursor:"pointer",marginBottom:16}}>
             <div style={{fontSize:48,marginBottom:12}}>📷</div>
-            <div style={{fontSize:17,fontWeight:600,color:"#4a3a20",marginBottom:6}}>拍照上传作业</div>
-            <div style={{fontSize:13,color:"#8a7a5a",marginBottom:20}}>支持拖拽、点击选择、或直接拍照</div>
+            <div style={{fontSize:17,fontWeight:600,color:"#4a3a20",marginBottom:6}}>拍纯计算 / 解方程手写过程</div>
+            <div style={{fontSize:13,color:"#8a7a5a",marginBottom:20}}>建议一次拍 1～3 道计算题，不要整页卷子连拍</div>
             <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap"}}>
               <button onClick={(e)=>{e.stopPropagation();fileRef.current&&fileRef.current.click();}} style={{background:"#2a2218",color:"#f0e8d0",border:"none",borderRadius:10,padding:"11px 22px",fontSize:14,cursor:"pointer",fontWeight:600}}>📁 选择图片</button>
               <button onClick={(e)=>{e.stopPropagation();camRef.current&&camRef.current.click();}} style={{background:"#e8a030",color:"#fff",border:"none",borderRadius:10,padding:"11px 22px",fontSize:14,cursor:"pointer",fontWeight:600}}>📸 直接拍照</button>
@@ -652,7 +679,24 @@ function ParentView({ onGoExam, onSwitchTutor, onSwitchDemos }) {
         <input ref={fileRef} type="file" accept="image/*" style={{display:"none"}} onChange={(e)=>{if(e.target.files&&e.target.files[0])processFile(e.target.files[0]);}}/>
         <input ref={camRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={(e)=>{if(e.target.files&&e.target.files[0])processFile(e.target.files[0]);}}/>
         {error&&<div style={{background:"#fde8e8",border:"1px solid #f0a0a0",borderRadius:10,padding:"10px 14px",color:"#a03030",fontSize:13,marginBottom:12,lineHeight:1.6}}>{error}</div>}
-        {preview&&!loading&&!result&&(<button onClick={handleCheck} style={{width:"100%",background:"linear-gradient(135deg,#2a2218,#4a3a20)",color:"#f0e8d0",border:"none",borderRadius:12,padding:16,fontSize:16,fontWeight:700,cursor:"pointer",letterSpacing:2,marginBottom:12}}>开始批改 →</button>)}
+        {preview&&!loading&&!result&&!redirectInfo&&(<button onClick={handleCheck} style={{width:"100%",background:"linear-gradient(135deg,#2a2218,#4a3a20)",color:"#f0e8d0",border:"none",borderRadius:12,padding:16,fontSize:16,fontWeight:700,cursor:"pointer",letterSpacing:2,marginBottom:12}}>开始批改 →</button>)}
+        {redirectInfo&&(
+          <div style={{background:"#fffdf6",border:"2px solid #e0a840",borderRadius:14,padding:"18px 16px",marginBottom:14,boxShadow:"0 2px 10px rgba(42,34,24,0.06)"}}>
+            <div style={{fontSize:16,fontWeight:700,color:"#7a4a10",marginBottom:8}}>💡 这道题更适合用「拍照讲题」</div>
+            <div style={{fontSize:13.5,color:"#4a3a20",lineHeight:1.8,marginBottom:12}}>{redirectInfo.reason}</div>
+            <div style={{fontSize:12,color:"#8a7048",lineHeight:1.7,marginBottom:14,background:"#faf4e4",borderRadius:8,padding:"8px 10px"}}>
+              点下方按钮会直接把刚才的照片和姓名带到「拍照讲题」（如果照片里拍了一整页，转过去后建议只重拍其中卡壳的那一道题，效果最稳）。
+            </div>
+            {onSwitchTutor&&(
+              <button type="button" onClick={handleRedirectToTutor} style={{width:"100%",background:"linear-gradient(135deg,#2a2218,#4a3a20)",color:"#f0e8d0",border:"none",borderRadius:10,padding:14,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"inherit",marginBottom:8}}>
+                💡 带着这张图转到「拍照讲题」 →
+              </button>
+            )}
+            <button type="button" onClick={reset} style={{width:"100%",background:"transparent",color:"#6a5a40",border:"1px solid #c8b898",borderRadius:10,padding:11,fontSize:13.5,cursor:"pointer",fontFamily:"inherit"}}>
+              换一张纯计算题重新拍
+            </button>
+          </div>
+        )}
         {loading&&(<div style={{background:"#2a2218",borderRadius:14,padding:24,textAlign:"center",marginBottom:12}}>
           <div style={{display:"flex",justifyContent:"center",gap:8,marginBottom:14}}>{["#e8a030","#e06040","#c040a0","#4080e0","#40b060"].map((c,i)=>(<div key={i} style={{width:9,height:9,borderRadius:"50%",background:c,animation:"bounce 1.2s ease-in-out "+(i*0.15)+"s infinite"}}/>))}</div>
           <div style={{color:"#d0c0a0",fontSize:14,fontWeight:500,marginBottom:6}}>{loadingMsg}</div>
@@ -798,8 +842,8 @@ function DemosView({ onSwitchGrade, onSwitchTutor, onGoExam }) {
 
       <div style={{ padding: "16px 16px 24px", maxWidth: 680, margin: "0 auto" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 6, background: "#ece4d4", padding: 4, borderRadius: 12, marginBottom: 14 }}>
-          <button onClick={onSwitchGrade} style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>✍️ 计算查错</button>
           <button onClick={onSwitchTutor} style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>💡 拍照讲题</button>
+          <button onClick={onSwitchGrade} style={{ background: "transparent", color: "#6a5a3a", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>✍️ 计算查错</button>
           <button style={{ background: "#2a2218", color: "#f0e8d0", border: "none", borderRadius: 9, padding: "9px 4px", fontSize: 13, fontWeight: 700, cursor: "default", fontFamily: "inherit", whiteSpace: "nowrap" }}>🎬 动态课件</button>
         </div>
 
@@ -836,7 +880,7 @@ function DemosView({ onSwitchGrade, onSwitchTutor, onGoExam }) {
 //  主入口 - 路由控制
 // ══════════════════════════════════════════════════
 export default function App() {
-  // 读取 URL 参数：?page=demos 直达动态课件，?page=hw 直达课后作业，?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
+  // 读取 URL 参数：默认打开「拍照讲题」，?page=grade / ?page=tool 直达计算查错，?page=demos 直达动态课件，?page=hw 直达课后作业，?page=teacher 直达教师后台，?page=exam 直达答题卡，?page=tutor 直达拍照讲题，?page=quad-hw / quad-hw-teacher / g8-daily / g8-daily-teacher 为独立练习链接
   const initPageParam = new URLSearchParams(location.search).get("page");
   const initSavedPw = getSavedTeacherPassword();
   const [page, setPage] = useState(
@@ -848,6 +892,8 @@ export default function App() {
       ? (initSavedPw ? "teacher" : "login")
       : initPageParam === "exam"
       ? "exam"
+      : initPageParam === "grade" || initPageParam === "tool"
+      ? "tool"
       : initPageParam === "tutor"
       ? "tutor"
       : initPageParam === "quad-hw"
@@ -858,7 +904,7 @@ export default function App() {
       ? "g8-daily"
       : initPageParam === "g8-daily-teacher"
       ? "g8-daily-teacher"
-      : "tool"
+      : "tutor"
   ); // home | demos | homework | tool | tutor | login | teacher | exam | quad-hw | quad-hw-teacher | g8-daily | g8-daily-teacher
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
@@ -949,7 +995,7 @@ export default function App() {
     <>
       <GlobalStyle />
       <Suspense fallback={<PageLoading />}>
-        <ExamParent onBack={() => setPage("tool")} />
+        <ExamParent onBack={() => setPage("tutor")} />
       </Suspense>
     </>
   );
@@ -992,7 +1038,7 @@ export default function App() {
     </>
   );
 
-  if (page === "teacher") return <><GlobalStyle /><Suspense fallback={<PageLoading />}><TeacherView password={teacherPassword} onLogout={() => { clearSavedTeacherPassword(); setTeacherPassword(""); setPage("tool"); }} onAuthInvalid={(msg) => { clearSavedTeacherPassword(); setTeacherPassword(""); setPwError(msg || "登录已失效，请重新输入密码"); setPage("login"); }} /></Suspense></>;
+  if (page === "teacher") return <><GlobalStyle /><Suspense fallback={<PageLoading />}><TeacherView password={teacherPassword} onLogout={() => { clearSavedTeacherPassword(); setTeacherPassword(""); setPage("tutor"); }} onAuthInvalid={(msg) => { clearSavedTeacherPassword(); setTeacherPassword(""); setPwError(msg || "登录已失效，请重新输入密码"); setPage("login"); }} /></Suspense></>;
 
   if (page === "login") return (
     <div style={{ minHeight: "100vh", background: "#f5f0e8", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" }}>
@@ -1004,7 +1050,7 @@ export default function App() {
         <input type="password" value={pwInput} onChange={(e) => setPwInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleLogin()} placeholder="请输入密码" style={{ width: "100%", background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 10, padding: "12px 14px", fontSize: 15, outline: "none", boxSizing: "border-box", marginBottom: 12, fontFamily: "inherit" }} />
         {pwError && <div style={{ color: "#c03030", fontSize: 12, marginBottom: 10 }}>⚠ {pwError}</div>}
         <button onClick={handleLogin} disabled={pwChecking} style={{ width: "100%", background: "#2a2218", color: "#fef3dc", border: "none", borderRadius: 10, padding: 13, fontSize: 15, fontWeight: 700, cursor: pwChecking ? "default" : "pointer", opacity: pwChecking ? 0.6 : 1, marginBottom: 10 }}>{pwChecking ? "验证中…" : "登录"}</button>
-        <button onClick={() => { setPage("tool"); setPwInput(""); setPwError(""); }} style={{ width: "100%", background: "transparent", color: "#8a7a5a", border: "1px solid #d8c8a0", borderRadius: 10, padding: 11, fontSize: 13, cursor: "pointer" }}>取消</button>
+        <button onClick={() => { setPage("tutor"); setPwInput(""); setPwError(""); }} style={{ width: "100%", background: "transparent", color: "#8a7a5a", border: "1px solid #d8c8a0", borderRadius: 10, padding: 11, fontSize: 13, cursor: "pointer" }}>取消</button>
       </div>
     </div>
   );
