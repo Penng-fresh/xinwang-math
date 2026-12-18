@@ -7,6 +7,7 @@ import SheetImageViewer from "../exam/SheetImageViewer.jsx";
 
 const QuadHwTeacher = lazy(() => import("./QuadHwTeacher.jsx"));
 const DailyQuizTeacher = lazy(() => import("../daily/DailyQuizTeacher.jsx"));
+const MathText = lazy(() => import("../components/MathText.jsx").then((m) => ({ default: m.MathText })));
 const MathBlock = lazy(() => import("../components/MathText.jsx").then((m) => ({ default: m.MathBlock })));
 
 function normName(n) {
@@ -1149,21 +1150,27 @@ export default function HomeworkManager({ password }) {
 
                   {/* 视图 B：高频错题排行 */}
                   {statsTab === "wrongs" && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {statsComputed.wrongRank.map((w) => (
-                        <div key={w.id} style={{ background: "#fff", border: "1px solid #e0d0b0", borderRadius: 10, padding: "12px 14px" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                            <span style={{ fontSize: 13.5, fontWeight: 700, color: "#2a2218" }}>{w.label}</span>
-                            <span style={{ fontSize: 12, color: w.wrongCount > 0 ? "#b03030" : "#226b34", fontWeight: 600 }}>
-                              {w.stuckCount !== undefined
-                                ? `仍卡壳 ${w.stuckCount} 人 / 曾出错改对 ${w.fixedCount} 人（共交 ${w.total} 人）`
-                                : `答错 ${w.wrongCount} / ${w.total} 人`}
-                            </span>
+                    <Suspense fallback={null}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {statsComputed.wrongRank.map((w) => (
+                          <div key={w.id} style={{ background: "#fff", border: "1px solid #e0d0b0", borderRadius: 10, padding: "12px 14px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                              <span style={{ fontSize: 13.5, fontWeight: 700, color: "#2a2218" }}>{w.label}</span>
+                              <span style={{ fontSize: 12, color: w.wrongCount > 0 ? "#b03030" : "#226b34", fontWeight: 600 }}>
+                                {w.stuckCount !== undefined
+                                  ? `仍卡壳 ${w.stuckCount} 人 / 曾出错改对 ${w.fixedCount} 人（共交 ${w.total} 人）`
+                                  : `答错 ${w.wrongCount} / ${w.total} 人`}
+                              </span>
+                            </div>
+                            {w.stem && (
+                              <div style={{ fontSize: 12.5, color: "#6a5a3a", marginTop: 6, lineHeight: 1.75, wordBreak: "break-word" }}>
+                                <MathText>{w.stem}</MathText>
+                              </div>
+                            )}
                           </div>
-                          {w.stem && <div style={{ fontSize: 12, color: "#7a6a4a", marginTop: 4 }}>{w.stem.slice(0, 90)}</div>}
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    </Suspense>
                   )}
 
                   {/* 视图 C：提交记录明细 */}
@@ -1219,13 +1226,15 @@ export default function HomeworkManager({ password }) {
                               <div style={{ borderTop: "1px solid #f0e6d2", background: "#fffdf8", padding: 14 }}>
                                 {loadingDetail && <div style={{ color: "#8a7a5a", fontSize: 12.5 }}>加载详情中…</div>}
                                 {subDetail && subDetail.kind === "objective" && (
-                                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                    {(subDetail.details || []).map((d, idx) => (
-                                      <div key={idx} style={{ fontSize: 12.5, color: d.correct ? "#226b34" : "#b03030" }}>
-                                        第 {idx + 1} 题：{d.correct ? "✓" : "✗"} 作答 {d.userAnswer || "(空)"}（标答 {d.correctAnswer}）
-                                      </div>
-                                    ))}
-                                  </div>
+                                  <Suspense fallback={null}>
+                                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                      {(subDetail.details || []).map((d, idx) => (
+                                        <div key={idx} style={{ fontSize: 12.5, color: d.correct ? "#226b34" : "#b03030", lineHeight: 1.7 }}>
+                                          第 {idx + 1} 题：{d.correct ? "✓" : "✗"} 作答 {d.userAnswer || "(空)"}（标答 <MathText>{d.correctAnswer}</MathText>）
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </Suspense>
                                 )}
                                 {subDetail && subDetail.kind === "photo" && (
                                   <div>
