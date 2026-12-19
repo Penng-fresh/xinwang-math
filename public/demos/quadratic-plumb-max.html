@@ -401,6 +401,179 @@
       .sidebar { width: 330px; }
       .tab-btn { font-size: 16px; padding: 8px 14px; }
     }
+
+    @media (max-width: 860px) {
+      html, body {
+        height: auto;
+        min-height: 100%;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .app {
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .topbar {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 8px;
+        padding: 8px 10px;
+      }
+
+      .tabs {
+        flex: 1 1 100%;
+        gap: 6px;
+      }
+
+      .tab-btn {
+        font-size: 13px;
+        padding: 6px 10px;
+        border-radius: 9px;
+        border-width: 1.5px;
+      }
+
+      .top-actions {
+        width: 100%;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+
+      .util-btn {
+        font-size: 12px;
+        padding: 5px 10px;
+        border-radius: 8px;
+      }
+
+      #btnFullscreen {
+        display: none;
+      }
+
+      .main {
+        flex-direction: column;
+        flex: none;
+        padding: 8px;
+        gap: 10px;
+      }
+
+      .stage-wrap {
+        width: 100%;
+        flex: none;
+        border-radius: 12px;
+      }
+
+      .canvas-box {
+        flex: none;
+        height: clamp(300px, 48vh, 420px);
+      }
+
+      .drag-hint {
+        left: 10px;
+        top: 8px;
+        max-width: calc(100% - 20px);
+        padding: 4px 10px;
+        font-size: 12px;
+        line-height: 1.35;
+        border-radius: 10px;
+      }
+
+      .slider-bar {
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        padding: 10px 12px;
+      }
+
+      .slider-label {
+        font-size: 14px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .slider-bounds {
+        font-size: 12px;
+        order: 2;
+      }
+
+      .slider-input {
+        order: 3;
+        flex: 1 0 100%;
+        height: 24px;
+        margin: 2px 0;
+      }
+
+      .sidebar {
+        width: 100%;
+        overflow: visible;
+        padding-right: 0;
+        gap: 10px;
+        padding-bottom: 16px;
+      }
+
+      .card {
+        padding: 12px;
+        border-radius: 12px;
+      }
+
+      .card-title {
+        font-size: 15px;
+        margin-bottom: 6px;
+      }
+
+      .problem-brief {
+        font-size: 13.5px;
+        line-height: 1.6;
+      }
+
+      .toggle-list {
+        gap: 8px;
+      }
+
+      .toggle-btn {
+        padding: 10px 12px;
+        font-size: 14px;
+        border-radius: 10px;
+      }
+
+      .pill {
+        font-size: 12px;
+        padding: 2px 8px;
+      }
+
+      .snap-btn {
+        min-width: 120px;
+        padding: 9px 10px;
+        font-size: 13.5px;
+      }
+
+      .metrics {
+        gap: 8px;
+      }
+
+      .metric-row {
+        padding: 8px 10px;
+      }
+
+      .metric-k {
+        font-size: 13.5px;
+      }
+
+      .metric-v {
+        font-size: 16px;
+      }
+
+      .badge-max {
+        font-size: 11.5px;
+        padding: 2px 6px;
+      }
+
+      .formula-box {
+        font-size: 13px;
+        padding: 9px 11px;
+        line-height: 1.6;
+      }
+    }
   </style>
 </head>
 <body>
@@ -605,15 +778,18 @@
       let transform = { scale: 50, ox: 200, oy: 200, w: 800, h: 600 };
 
       function computeTransform(width, height, view) {
-        const pad = 42;
+        const isCompact = width < 520;
+        const padX = isCompact ? 26 : 42;
+        const padTop = isCompact ? 46 : 42;
+        const padBottom = isCompact ? 28 : 42;
         const spanX = view.xMax - view.xMin;
         const spanY = view.yMax - view.yMin;
-        const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY);
+        const scale = Math.min((width - padX * 2) / spanX, (height - padTop - padBottom) / spanY);
         const cx = (view.xMin + view.xMax) / 2;
         const cy = (view.yMin + view.yMax) / 2;
         const ox = width / 2 - cx * scale;
-        const oy = height / 2 + cy * scale;
-        return { scale, ox, oy, w: width, h: height };
+        const oy = padTop + (height - padTop - padBottom) / 2 + cy * scale;
+        return { scale, ox, oy, w: width, h: height, isCompact };
       }
 
       function toScreen(x, y) {
@@ -865,14 +1041,14 @@
         ctx.fill();
 
         // 轴字母
-        ctx.font = 'italic 700 20px Georgia, serif';
+        ctx.font = transform.isCompact ? 'italic 700 16px Georgia, serif' : 'italic 700 20px Georgia, serif';
         ctx.fillStyle = '#0f172a';
-        ctx.fillText('x', w - 28, origin.y + 24);
-        ctx.fillText('y', origin.x + 12, 26);
+        ctx.fillText('x', w - 24, origin.y + 20);
+        ctx.fillText('y', origin.x + 10, 24);
 
         // 刻度数字
         const step = scale < 38 ? 2 : 1;
-        ctx.font = '600 14px "Microsoft YaHei", sans-serif';
+        ctx.font = transform.isCompact ? '600 12px "Microsoft YaHei", sans-serif' : '600 14px "Microsoft YaHei", sans-serif';
         ctx.fillStyle = '#64748b';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
@@ -983,7 +1159,8 @@
         ctx.stroke();
 
         if (label) {
-          ctx.font = opts.font || '700 18px "Microsoft YaHei", sans-serif';
+          const compactFont = opts.font ? opts.font.replace('18px', '14px') : '700 14px "Microsoft YaHei", sans-serif';
+          ctx.font = transform.isCompact ? compactFont : (opts.font || '700 18px "Microsoft YaHei", sans-serif');
           ctx.fillStyle = opts.textColor || '#0f172a';
           ctx.textAlign = opts.align || 'left';
           ctx.textBaseline = opts.baseline || 'bottom';
@@ -1000,14 +1177,17 @@
 
       function drawBadgeOnCanvas(x, y, text, bg, fg, dx = 0, dy = 0) {
         const p = toScreen(x, y);
+        const isCompact = transform.isCompact;
         ctx.save();
-        ctx.font = '800 16px "Microsoft YaHei", sans-serif';
+        ctx.font = isCompact ? '800 13px "Microsoft YaHei", sans-serif' : '800 16px "Microsoft YaHei", sans-serif';
         const tw = ctx.measureText(text).width;
-        const padX = 10, padY = 6;
-        const bx = p.x + dx - tw / 2 - padX;
-        const by = p.y + dy - 12 - padY;
+        const padX = isCompact ? 7 : 10;
+        const padY = isCompact ? 4 : 6;
         const bw = tw + padX * 2;
-        const bh = 24 + padY * 2 - 4;
+        const bh = (isCompact ? 20 : 24) + padY * 2 - 4;
+        const rawBx = p.x + dx - bw / 2;
+        const bx = Math.max(6, Math.min(transform.w - bw - 6, rawBx));
+        const by = Math.max(6, Math.min(transform.h - bh - 6, p.y + dy - bh / 2));
 
         ctx.fillStyle = bg;
         ctx.strokeStyle = fg;
