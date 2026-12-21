@@ -5,7 +5,10 @@ import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js"
 const RECENT_NAMES_KEY = "recent_student_names";
 const GRADE_KEY = "xw_tutor_grade";
 const ACTIVE_SESSION_KEY = "xw_tutor_active_session";
+const HISTORY_KEY = "xw_tutor_history_v1";
+const HISTORY_MAX = 30;
 const SESSION_RESUME_MAX_AGE_MS = 48 * 3600 * 1000;
+const TUTOR_FETCH_TIMEOUT_MS = 95000;
 
 const GRADE_OPTIONS = ["初一", "初二", "初三", "小学高年级"];
 const GRADE_ALIAS = {
@@ -91,6 +94,96 @@ function loadActiveSession() {
   }
 }
 
+function loadHistoryList() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((x) => x && x.sessionId && x.sessionToken)
+      .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+      .slice(0, HISTORY_MAX);
+  } catch {
+    return [];
+  }
+}
+
+function upsertHistoryItem(item) {
+  if (!item || !item.sessionId || !item.sessionToken) return loadHistoryList();
+  const prev = loadHistoryList();
+  const existing = prev.find((x) => x.sessionId === item.sessionId);
+  const merged = {
+    sessionId: item.sessionId,
+    sessionToken: item.sessionToken,
+    topic: item.topic || existing?.topic || "数学讲题",
+    problemSummary: item.problemSummary || existing?.problemSummary || "",
+    grade: item.grade || existing?.grade || "",
+    studentName: item.studentName || existing?.studentName || "",
+    revealedAnswer: item.revealedAnswer !== undefined ? Boolean(item.revealedAnswer) : Boolean(existing?.revealedAnswer),
+    updatedAt: item.updatedAt || Date.now(),
+  };
+  const next = [merged, ...prev.filter((x) => x.sessionId !== item.sessionId)].slice(0, HISTORY_MAX);
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return next;
+}
+
+function removeHistoryItem(sid) {
+  const next = loadHistoryList().filter((x) => x.sessionId !== sid);
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return next;
+}
+
+function formatHistoryTime(ts) {
+  if (!ts) return "";
+  try {
+    const d = new Date(Number(ts));
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return "";
+  }
+}
+
+async function fetchWithTimeout(url, options, timeoutMs, abortRef) {
+  const ctl = new AbortController();
+  const state = { timedOut: false, userCanceled: false };
+  if (abortRef) {
+    abortRef.current = () => {
+      state.userCanceled = true;
+      ctl.abort();
+    };
+  }
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    ctl.abort();
+  }, timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctl.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      if (state.userCanceled) {
+        const ce = new Error("已取消本次请求，可直接重新点击发送。");
+        ce.code = "USER_CANCELED";
+        throw ce;
+      }
+      if (state.timedOut) {
+        const te = new Error("等待超时（可能网络波动或题目较复杂），已自动中断，请直接再点一次重试。");
+        te.code = "TIMEOUT";
+        throw te;
+      }
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (abortRef) abortRef.current = null;
+  }
+}
+
 const getRecentNames = () => {
   try {
     const v = localStorage.getItem(RECENT_NAMES_KEY);
@@ -150,6 +243,9 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
   const [revealedAnswer, setRevealedAnswer] = useState(false);
   const [resumedBanner, setResumedBanner] = useState(false);
   const [resuming, setResuming] = useState(false);
+  const [historyList, setHistoryList] = useState(() => loadHistoryList());
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [openingHistoryId, setOpeningHistoryId] = useState("");
 
   // 追问草稿图与放大看图
   const [pendingDraftImg, setPendingDraftImg] = useState(null);
@@ -174,6 +270,9 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
   const chatEndRef = useRef(null);
   const startLockRef = useRef(false);
   const sendLockRef = useRef(false);
+  const startAbortRef = useRef(null);
+  const sendAbortRef = useRef(null);
+  const revealAbortRef = useRef(null);
 
   useEffect(() => {
     const list = getRecentNames();
@@ -223,6 +322,18 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
         setRemainingPhotos(typeof d.remainingPhotos === "number" ? d.remainingPhotos : 4);
         setRevealedAnswer(Boolean(d.revealedAnswer));
         setResumedBanner(true);
+        setHistoryList(
+          upsertHistoryItem({
+            sessionId: d.sessionId,
+            sessionToken: d.sessionToken,
+            topic: d.topic || "数学讲题",
+            problemSummary: d.problemSummary || "",
+            grade: d.grade || lockedGrade || "",
+            studentName: d.studentName || "",
+            revealedAnswer: Boolean(d.revealedAnswer),
+            updatedAt: Date.now(),
+          })
+        );
       })
       .catch(() => {})
       .finally(() => {
@@ -330,18 +441,23 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
     try {
       const finalName = studentName.trim() || "未填写姓名";
       saveGrade(finalGrade);
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "start",
-          studentName: finalName,
-          grade: finalGrade,
-          imageData: image.data,
-          mediaType: image.mediaType,
-          note: note.trim(),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "start",
+            studentName: finalName,
+            grade: finalGrade,
+            imageData: image.data,
+            mediaType: image.mediaType,
+            note: note.trim(),
+          }),
+        },
+        TUTOR_FETCH_TIMEOUT_MS,
+        startAbortRef
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
         throw new Error(data.error || "讲题服务出错：" + res.statusText);
@@ -369,6 +485,18 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
         studentName: finalName,
         grade: finalGrade,
       });
+      setHistoryList(
+        upsertHistoryItem({
+          sessionId: data.sessionId,
+          sessionToken: data.sessionToken,
+          topic: data.topic || "数学讲题",
+          problemSummary: data.problemSummary || "",
+          grade: finalGrade,
+          studentName: finalName,
+          revealedAnswer: Boolean(data.revealedAnswer),
+          updatedAt: Date.now(),
+        })
+      );
     } catch (e) {
       const isNet = /Load failed|Failed to fetch|NetworkError/i.test(e.message || "");
       setError(isNet ? "网络连接中断，请检查网络后重新点击开始讲题。" : e.message);
@@ -421,11 +549,16 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
         payload.imageData = draftToSend.data;
         payload.mediaType = draftToSend.mediaType;
       }
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        TUTOR_FETCH_TIMEOUT_MS,
+        sendAbortRef
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
         throw new Error(data.error || "追问发送失败：" + res.statusText);
@@ -449,6 +582,18 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
       if (typeof data.remainingPhotos === "number") setRemainingPhotos(data.remainingPhotos);
       if (data.revealedAnswer) setRevealedAnswer(true);
       saveActiveSession({ sessionId, sessionToken, studentName: studentName.trim(), grade: lockedGrade || grade });
+      setHistoryList(
+        upsertHistoryItem({
+          sessionId,
+          sessionToken,
+          topic,
+          problemSummary,
+          grade: lockedGrade || grade,
+          studentName: studentName.trim(),
+          revealedAnswer: Boolean(data.revealedAnswer || revealedAnswer),
+          updatedAt: Date.now(),
+        })
+      );
     } catch (e) {
       // 发送失败时撤回乐观消息并恢复输入框与草稿图，方便重试
       setMessages((prev) => prev.filter((m) => !m.pending));
@@ -471,15 +616,20 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
     setConfirmReveal(false);
     setRevealing(true);
     try {
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "reveal",
-          sessionId,
-          sessionToken,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "reveal",
+            sessionId,
+            sessionToken,
+          }),
+        },
+        TUTOR_FETCH_TIMEOUT_MS,
+        revealAbortRef
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
         throw new Error(data.error || "获取完整解答失败：" + res.statusText);
@@ -490,10 +640,89 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
       if (typeof data.remainingTurns === "number") setRemainingTurns(data.remainingTurns);
       if (typeof data.remainingPhotos === "number") setRemainingPhotos(data.remainingPhotos);
       setRevealedAnswer(true);
+      setHistoryList(
+        upsertHistoryItem({
+          sessionId,
+          sessionToken,
+          topic,
+          problemSummary,
+          grade: lockedGrade || grade,
+          studentName: studentName.trim(),
+          revealedAnswer: true,
+          updatedAt: Date.now(),
+        })
+      );
     } catch (e) {
       setError(e.message || "获取完整解答失败，请稍后重试");
     } finally {
       setRevealing(false);
+    }
+  };
+
+  const handleOpenHistory = async (item) => {
+    if (!item || !item.sessionId || !item.sessionToken || openingHistoryId || loading) return;
+    setError("");
+    setOpeningHistoryId(item.sessionId);
+    try {
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "resume",
+            sessionId: item.sessionId,
+            sessionToken: item.sessionToken,
+          }),
+        },
+        20000,
+        null
+      );
+      const d = await res.json().catch(() => ({}));
+      if (res.status === 404) {
+        setHistoryList(removeHistoryItem(item.sessionId));
+        setError("这条历史记录已超过保存期限或已被清理，已自动从本机列表中移除。");
+        return;
+      }
+      if (!res.ok || !d || !d.sessionId) {
+        throw new Error(d.error || "读取历史记录失败，请稍后重试");
+      }
+      setSessionId(d.sessionId);
+      setSessionToken(d.sessionToken);
+      if (d.studentName) setStudentName(d.studentName);
+      if (d.grade && !lockedGrade) setGrade(d.grade);
+      setTopic(d.topic || "数学讲题");
+      setProblemSummary(d.problemSummary || "");
+      if (d.thumbnail) setPreview(d.thumbnail);
+      setMessages(Array.isArray(d.messages) ? d.messages : []);
+      setRemainingTurns(typeof d.remainingTurns === "number" ? d.remainingTurns : 15);
+      setRemainingPhotos(typeof d.remainingPhotos === "number" ? d.remainingPhotos : 4);
+      setRevealedAnswer(Boolean(d.revealedAnswer));
+      setPhotoExpanded(false);
+      setResumedBanner(false);
+      setHistoryExpanded(false);
+      saveActiveSession({
+        sessionId: d.sessionId,
+        sessionToken: d.sessionToken,
+        studentName: d.studentName || studentName.trim(),
+        grade: d.grade || lockedGrade || grade,
+      });
+      setHistoryList(
+        upsertHistoryItem({
+          sessionId: d.sessionId,
+          sessionToken: d.sessionToken,
+          topic: d.topic || item.topic || "数学讲题",
+          problemSummary: d.problemSummary || item.problemSummary || "",
+          grade: d.grade || item.grade || "",
+          studentName: d.studentName || item.studentName || "",
+          revealedAnswer: Boolean(d.revealedAnswer),
+          updatedAt: Date.now(),
+        })
+      );
+    } catch (e) {
+      setError(e.message || "读取历史记录失败，请检查网络后重试");
+    } finally {
+      setOpeningHistoryId("");
     }
   };
 
@@ -584,8 +813,71 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
             )}
 
             <div style={{ background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 12.5, color: "#7a5a20", lineHeight: 1.8 }}>
-              💡 <b>启发式讲题说明：</b>建议常规题先想 5 分钟、压轴大题先自己在纸上画图憋够 10 分钟再拍。AI 助教不会直接扔答案，而是按对应年级课标慢放引导；追问时可随手拍草稿纸。提问记录会同步给彭老师。
+              <div>💡 <b>启发式讲题说明：</b>建议常规题先想 5 分钟、压轴大题先自己在纸上画图憋够 10 分钟再拍。AI 助教不会直接扔答案，而是按对应年级课标慢放引导；追问时可随手拍草稿纸。提问记录会同步给彭老师。</div>
+              <div style={{ marginTop: 4, paddingTop: 4, borderTop: "1px dashed #e2c57a", color: "#8a4a12" }}>
+                📌 <b>提醒：</b>本页用于拍<b>单道不会的题</b>问思路；<b>交本周课后作业</b>请点家长群里的专属作业链接，不要拍在这里。
+              </div>
             </div>
+
+            {historyList.length > 0 && (
+              <div style={{ background: "#fff", border: "1px solid #dfd0b4", borderRadius: 12, marginBottom: 14, overflow: "hidden" }}>
+                <button
+                  type="button"
+                  onClick={() => setHistoryExpanded((v) => !v)}
+                  style={{ width: "100%", background: "#faf6ee", border: "none", padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, cursor: "pointer", fontFamily: "inherit" }}
+                >
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "#4a3a20" }}>
+                    📚 讲题记录（{historyList.length} 题 · 点击直接回看，不用重拍）
+                  </span>
+                  <span style={{ fontSize: 12, color: "#8a7a5a", whiteSpace: "nowrap" }}>
+                    {historyExpanded ? "收起 ▲" : "展开 ▼"}
+                  </span>
+                </button>
+                {historyExpanded && (
+                  <div style={{ padding: "8px 10px 10px", display: "flex", flexDirection: "column", gap: 8, maxHeight: 340, overflowY: "auto" }}>
+                    {historyList.map((item) => {
+                      const isOpening = openingHistoryId === item.sessionId;
+                      return (
+                        <div
+                          key={item.sessionId}
+                          style={{ border: "1px solid #ece2cf", borderRadius: 10, padding: "9px 11px", background: "#fffdf9", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}
+                        >
+                          <div
+                            onClick={() => handleOpenHistory(item)}
+                            style={{ flex: 1, minWidth: 0, cursor: isOpening ? "wait" : "pointer" }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+                              {item.grade && (
+                                <span style={{ background: "#f5ebd6", color: "#7a5a20", fontSize: 10.5, fontWeight: 700, padding: "1px 6px", borderRadius: 8 }}>{item.grade}</span>
+                              )}
+                              <span style={{ background: "#2a2218", color: "#f0e8d0", fontSize: 11, fontWeight: 600, padding: "1px 7px", borderRadius: 8 }}>{item.topic || "数学讲题"}</span>
+                              {item.revealedAnswer && (
+                                <span style={{ background: "#fff0d4", color: "#a86010", fontSize: 10.5, padding: "1px 6px", borderRadius: 8 }}>已含完整解答</span>
+                              )}
+                              <span style={{ fontSize: 11, color: "#9a8a6a" }}>{formatHistoryTime(item.updatedAt)}</span>
+                            </div>
+                            <div style={{ fontSize: 12.5, color: "#4a3a20", lineHeight: 1.5, overflow: "hidden", textOverflow: "ellipsis", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+                              {isOpening ? "正在从云端加载原题与对话记录…" : item.problemSummary ? <MathText>{item.problemSummary}</MathText> : "点击回看原题与完整讲题记录"}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={Boolean(openingHistoryId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setHistoryList(removeHistoryItem(item.sessionId));
+                            }}
+                            style={{ background: "transparent", border: "1px solid #e0d0b8", borderRadius: 6, padding: "3px 7px", fontSize: 11, color: "#9a8a6a", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 年级选择（若链接已锁定年级，则直接展示专属标签，防止串年级） */}
             <div style={{ background: "#fff", border: "1px solid #e0d0b0", borderRadius: 12, padding: "10px 12px", marginBottom: 14 }}>
@@ -783,6 +1075,15 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
               <div style={{ background: "#2a2218", borderRadius: 14, padding: 22, textAlign: "center", marginBottom: 12 }}>
                 <div style={{ color: "#f0e8d0", fontSize: 14.5, fontWeight: 600, marginBottom: 6 }}>{loadingStageText}</div>
                 <div style={{ color: "#c8b288", fontSize: 12 }}>已用时 {loadingSec} 秒 · 切后台也不会丢进度，无需重复上传</div>
+                {loadingSec >= 35 && (
+                  <button
+                    type="button"
+                    onClick={() => startAbortRef.current && startAbortRef.current()}
+                    style={{ marginTop: 12, background: "transparent", border: "1px solid rgba(240,232,208,0.45)", color: "#f0e8d0", borderRadius: 16, padding: "5px 14px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    等待较久？取消并重试
+                  </button>
+                )}
               </div>
             )}
           </>
@@ -893,9 +1194,23 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
               {(sending || revealing) && (
                 <div style={{ display: "flex", justifyContent: "flex-start" }}>
                   <div style={{ background: "#fff", border: "1px solid #dfd0b4", borderRadius: 12, padding: "10px 14px", fontSize: 13, color: "#8a7a5a" }}>
-                    {revealing
-                      ? "正在整理一步一行规范解答…"
-                      : `AI 助教正在核对你的思路…（已用时 ${sendingSec} 秒）`}
+                    <div>
+                      {revealing
+                        ? "正在整理一步一行规范解答…"
+                        : `AI 助教正在核对你的思路…（已用时 ${sendingSec} 秒）`}
+                    </div>
+                    {((sending && sendingSec >= 35) || revealing) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (sending && sendAbortRef.current) sendAbortRef.current();
+                          if (revealing && revealAbortRef.current) revealAbortRef.current();
+                        }}
+                        style={{ marginTop: 6, background: "#faf6ee", border: "1px solid #d8c8a0", color: "#7a5a20", borderRadius: 10, padding: "3px 10px", fontSize: 11.5, cursor: "pointer", fontFamily: "inherit" }}
+                      >
+                        取消并重试
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

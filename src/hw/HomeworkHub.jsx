@@ -15,6 +15,34 @@ const GID_KEY = "xw_ahw_gid";
 const NAME_KEY = "xw_ahw_student_name";
 const RECENT_NAMES_KEY = "recent_student_names";
 const MAX_UPLOAD_IMAGES = 3;
+const HW_FETCH_TIMEOUT_MS = 110000;
+
+async function fetchWithTimeout(url, options, timeoutMs = HW_FETCH_TIMEOUT_MS, abortRef = null) {
+  const ctl = new AbortController();
+  const state = { timedOut: false, userCanceled: false };
+  if (abortRef) {
+    abortRef.current = () => {
+      state.userCanceled = true;
+      ctl.abort();
+    };
+  }
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    ctl.abort();
+  }, timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctl.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      if (state.userCanceled) throw new Error("已取消本次提交，可直接重新点击批改。");
+      if (state.timedOut) throw new Error("批改等待超时（可能网络波动或一次拍题过多），已自动中断，建议减少单次勾选或再试一次。");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (abortRef) abortRef.current = null;
+  }
+}
 
 const HW_GRADE_ALIAS = {
   初一: "初一",
@@ -369,20 +397,24 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
     setActionErr("");
     const timer = setInterval(() => setGradingSec((s) => s + 1), 1000);
     try {
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scope: "ahw",
-          action: "ahw_photo_start",
-          packId: packDetail.id,
-          gid: selectedGid,
-          studentName: cleanName,
-          questionIds: selectedQIds,
-          images: images.map((im) => ({ data: im.data, mediaType: im.mediaType })),
-          note: note.trim(),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope: "ahw",
+            action: "ahw_photo_start",
+            packId: packDetail.id,
+            gid: selectedGid,
+            studentName: cleanName,
+            questionIds: selectedQIds,
+            images: images.map((im) => ({ data: im.data, mediaType: im.mediaType })),
+            note: note.trim(),
+          }),
+        },
+        HW_FETCH_TIMEOUT_MS
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "批改失败，请稍后重试");
       setSessionId(data.sessionId);
@@ -425,20 +457,24 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
     setSending(true);
     setActionErr("");
     try {
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scope: "ahw",
-          action: "ahw_photo_chat",
-          packId: packDetail.id,
-          sessionId,
-          sessionToken,
-          message: chatInput.trim(),
-          imageData: pendingRevImg ? pendingRevImg.data : undefined,
-          mediaType: pendingRevImg ? pendingRevImg.mediaType : undefined,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope: "ahw",
+            action: "ahw_photo_chat",
+            packId: packDetail.id,
+            sessionId,
+            sessionToken,
+            message: chatInput.trim(),
+            imageData: pendingRevImg ? pendingRevImg.data : undefined,
+            mediaType: pendingRevImg ? pendingRevImg.mediaType : undefined,
+          }),
+        },
+        100000
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "发送失败");
       setSessionItems(data.items || sessionItems);
@@ -466,17 +502,21 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
     setRevealing(true);
     setActionErr("");
     try {
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          scope: "ahw",
-          action: "ahw_photo_reveal",
-          packId: packDetail.id,
-          sessionId,
-          sessionToken,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/tutor",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope: "ahw",
+            action: "ahw_photo_reveal",
+            packId: packDetail.id,
+            sessionId,
+            sessionToken,
+          }),
+        },
+        100000
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "获取解答失败");
       setMessages(data.messages || []);
@@ -917,8 +957,8 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
                               ))}
                             </div>
                           )}
-                          <div style={{ fontSize: 12.5, color: "#7a6a4a", marginBottom: 10 }}>
-                            手机竖直拍摄，把原题和手写过程拍清楚（最多 {MAX_UPLOAD_IMAGES} 张，已选 {images.length} 张）
+                          <div style={{ fontSize: 12.5, color: "#7a6a4a", marginBottom: 10, lineHeight: 1.6 }}>
+                            手机竖直近拍，建议<b>分题或分区域拍清楚</b>（不要一整页远拍，字太小容易漏扫选择题；最多 {MAX_UPLOAD_IMAGES} 张，已选 {images.length} 张）
                           </div>
                           <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                             <button
