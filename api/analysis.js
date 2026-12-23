@@ -58,6 +58,41 @@ const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮�
   "needRetake": false
 }`;
 
+const ORIENTATION_PROMPT = `你是图片文字方向检测员。请逐张观察用户发来的试卷或答题卡照片，只判断每张照片里【主要印刷体汉字的头顶（上方）】当前朝向画面的哪一边：
+- "up"：文字是正着摆放的，可以正常从左到右阅读（头朝上）
+- "right"：整张纸向右顺时针横躺了 90 度，文字头顶朝向画面右侧、脚朝向画面左侧
+- "left"：整张纸向左逆时针横躺了 90 度，文字头顶朝向画面左侧、脚朝向画面右侧
+- "down"：整张纸完全倒过来了，文字头顶朝向画面底部
+
+注意：只看主要印刷体标题/题干的方向，不要管角落印章或边角涂鸦。
+只返回严格 JSON（不要 Markdown 代码块和其他文字）：
+{"tops": ["up", "right"]}`;
+
+const TOP_TO_CW_DEG = { up: 0, left: 90, down: 180, right: 270 };
+
+async function detectImageOrientations(images) {
+  const list = (Array.isArray(images) ? images : [])
+    .filter((im) => im && typeof im.data === "string" && im.data.length > 100 && im.data.length <= 220_000)
+    .slice(0, 9)
+    .map((im) => ({ data: im.data, mediaType: im.mediaType || "image/jpeg" }));
+  if (list.length === 0) return [];
+
+  const { json } = await visionJSON({
+    system: ORIENTATION_PROMPT,
+    user: `共 ${list.length} 张图片，请按顺序返回每张图主要印刷文字头顶朝向（tops 数组长度必须为 ${list.length}）。`,
+    images: list,
+    maxTokens: 2048,
+    attempts: 1,
+    budgetMs: 20000,
+  });
+
+  const tops = Array.isArray(json?.tops) ? json.tops : [];
+  return list.map((_, idx) => {
+    const key = String(tops[idx] || "up").trim().toLowerCase();
+    return TOP_TO_CW_DEG[key] ?? 0;
+  });
+}
+
 async function loadSchoolPaperForSheet(sheet) {
   let school = String(sheet.school || "").trim();
   if ((!school || school === "未分学校") && sheet.sid) {
@@ -310,6 +345,17 @@ export default async function handler(req, res) {
       try { body = JSON.parse(body); } catch (_) { return res.status(400).json({ error: "请求格式不对" }); }
     }
     body = body || {};
+
+    // ── 轻量自动判向接口：前端上传答题卡/原卷前传极小缩略图，返回每张需顺时针旋转的角度 ──
+    if (body.action === "detectOrientation") {
+      try {
+        const rotations = await detectImageOrientations(body.images);
+        return res.status(200).json({ ok: true, rotations });
+      } catch (_) {
+        const len = Array.isArray(body.images) ? Math.min(body.images.length, 9) : 0;
+        return res.status(200).json({ ok: false, rotations: Array(len).fill(0) });
+      }
+    }
 
     const id = String(body.id || "");
     if (!id) return res.status(400).json({ error: "缺少答题卡 id" });

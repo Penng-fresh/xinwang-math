@@ -17,7 +17,12 @@
 //      第二次再传不该从选学校重新点一遍。
 
 import { useEffect, useRef, useState } from "react";
-import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
+import {
+  compressImageFile,
+  isLikelyImageFile,
+  autoOrientImageItems,
+  rotateImageDataUrl,
+} from "../utils/compressImage.js";
 
 // 年级顺序固定，不按字典序（否则"初三"会排到"初一"前面）
 const GRADES = ["初一", "初二", "初三"];
@@ -577,11 +582,15 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
         const res = await compressImageFile(arr[i], { maxSide, quality });
         next.push({
           data: res.data,
-          preview: res.dataUrl,
+          preview: res.preview || res.dataUrl,
           bytes: Math.round((res.data.length * 3) / 4),
         });
       }
-      setPaperShots((cur) => [...cur, ...next]);
+      const oriented = await autoOrientImageItems(next, {
+        onProgress: (msg) => setBusy(msg),
+        quality,
+      });
+      setPaperShots((cur) => [...cur, ...oriented]);
     } catch (e) {
       setErr(e.message || "原卷图片处理失败");
     } finally {
@@ -642,6 +651,24 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
         }
         used += item.data.length;
         next.push(item);
+      }
+      // 仅对图片自动判向扶正，PDF 保持原样
+      const imgIndices = [];
+      const imgBatch = [];
+      next.forEach((it, idx) => {
+        if (it.kind === "image") {
+          imgIndices.push(idx);
+          imgBatch.push(it);
+        }
+      });
+      if (imgBatch.length > 0) {
+        const orientedImgs = await autoOrientImageItems(imgBatch, {
+          onProgress: (msg) => setBusy(msg),
+          quality: 0.78,
+        });
+        orientedImgs.forEach((im, k) => {
+          next[imgIndices[k]] = im;
+        });
       }
       setShots((cur) => [...cur, ...next]);
       if (skipped > 0) {
@@ -1094,6 +1121,19 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
                         >
                           ✕
                         </button>
+                        <button
+                          type="button"
+                          title="顺时针旋转 90°"
+                          onClick={async () => {
+                            try {
+                              const rot = await rotateImageDataUrl(ps.preview, 90, 0.72);
+                              setPaperShots((cur) => cur.map((x, k) => (k === idx ? { ...x, data: rot.data, preview: rot.preview, bytes: rot.bytes } : x)));
+                            } catch (_) {}
+                          }}
+                          style={{ position: "absolute", bottom: 18, left: 3, width: 22, height: 22, borderRadius: 11, background: "rgba(42,34,24,0.75)", border: "1px solid #fff", color: "#fff", fontSize: 12, lineHeight: "18px", padding: 0, cursor: "pointer" }}
+                        >
+                          ↻
+                        </button>
                         <div style={{ fontSize: 10, color: "#7a5e28", textAlign: "center", marginTop: 2 }}>原卷 {idx + 1}</div>
                       </div>
                     ))}
@@ -1187,6 +1227,21 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
                     >
                       ✕
                     </button>
+                    {s.kind !== "pdf" && (
+                      <button
+                        type="button"
+                        title="顺时针旋转 90°"
+                        onClick={async () => {
+                          try {
+                            const rot = await rotateImageDataUrl(s.preview, 90, 0.78);
+                            setShots((cur) => cur.map((x, k) => (k === i ? { ...x, data: rot.data, preview: rot.preview, bytes: rot.bytes, strip: rot.width > 0 && rot.height > 0 && rot.width / rot.height > 2.2 } : x)));
+                          } catch (_) {}
+                        }}
+                        style={{ position: "absolute", bottom: 20, left: 4, width: 24, height: 24, borderRadius: 12, background: "rgba(42,34,24,0.75)", border: "1px solid #fff", color: "#fff", fontSize: 13, lineHeight: "20px", padding: 0, cursor: "pointer" }}
+                      >
+                        ↻
+                      </button>
+                    )}
                     <div style={{ fontSize: 10.5, color: s.strip ? "#b04a30" : C.dim, textAlign: "center", marginTop: 3 }}>
                       {s.strip ? "多页拼图" : Math.round(s.bytes / 1024) + " KB"}
                     </div>

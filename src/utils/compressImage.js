@@ -207,9 +207,140 @@ export async function compressImageFile(file, { maxSide = 1400, quality = 0.8 } 
       data: full.split(",")[1],
       mediaType: "image/jpeg",
       preview: full,
+      dataUrl: full,
+      width: cv.width,
+      height: cv.height,
       isLandscape,
     };
   } finally {
     decoded.cleanup();
+  }
+}
+
+// 将 dataUrl 图片顺时针旋转 deg 度（支持 0 / 90 / 180 / 270）
+export async function rotateImageDataUrl(dataUrl, deg, quality = 0.78) {
+  const norm = ((Number(deg) || 0) % 360 + 360) % 360;
+  const loaded = await loadImgFromUrl(dataUrl);
+  const srcW = loaded.width;
+  const srcH = loaded.height;
+  if (norm === 0) {
+    const b64 = String(dataUrl).split(",")[1] || "";
+    return {
+      data: b64,
+      mediaType: "image/jpeg",
+      preview: dataUrl,
+      dataUrl,
+      width: srcW,
+      height: srcH,
+      bytes: Math.round((b64.length * 3) / 4),
+    };
+  }
+
+  const swap = norm === 90 || norm === 270;
+  const cv = document.createElement("canvas");
+  cv.width = swap ? srcH : srcW;
+  cv.height = swap ? srcW : srcH;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.translate(cv.width / 2, cv.height / 2);
+  ctx.rotate((norm * Math.PI) / 180);
+  ctx.drawImage(loaded.source, -srcW / 2, -srcH / 2, srcW, srcH);
+
+  let full = "";
+  try {
+    const blob = await new Promise((resolve) => cv.toBlob(resolve, "image/jpeg", quality));
+    if (blob) full = await readBlobAsDataUrl(blob);
+  } catch (_) {}
+  if (!full) full = cv.toDataURL("image/jpeg", quality);
+  const b64 = full.split(",")[1] || "";
+  return {
+    data: b64,
+    mediaType: "image/jpeg",
+    preview: full,
+    dataUrl: full,
+    width: cv.width,
+    height: cv.height,
+    bytes: Math.round((b64.length * 3) / 4),
+  };
+}
+
+// 生成超小缩略图（仅用于快速判向，每张约 15~25KB）
+async function makeOrientationThumb(dataUrl, maxSide = 480) {
+  const loaded = await loadImgFromUrl(dataUrl);
+  let w = loaded.width;
+  let h = loaded.height;
+  if (w > maxSide || h > maxSide) {
+    if (w > h) {
+      h = Math.round((h * maxSide) / w);
+      w = maxSide;
+    } else {
+      w = Math.round((w * maxSide) / h);
+      h = maxSide;
+    }
+  }
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, w);
+  cv.height = Math.max(1, h);
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(loaded.source, 0, 0, cv.width, cv.height);
+  const full = cv.toDataURL("image/jpeg", 0.55);
+  return full.split(",")[1] || "";
+}
+
+// 批量自动检测图片方向并旋转扶正；任何网络异常都静默返回原图，绝不阻塞上传
+export async function autoOrientImageItems(items, { onProgress, quality = 0.78 } = {}) {
+  if (!Array.isArray(items) || items.length === 0) return items;
+  try {
+    if (onProgress) onProgress("正在自动校对照片方向…");
+    const thumbs = [];
+    for (const it of items) {
+      const src = it.preview || it.dataUrl || `data:${it.mediaType || "image/jpeg"};base64,${it.data}`;
+      const b64 = await makeOrientationThumb(src, 480);
+      thumbs.push({ data: b64, mediaType: "image/jpeg" });
+    }
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 18000);
+    let rotations = [];
+    try {
+      const r = await fetch("/api/analysis", {
+        method: "POST",
+        signal: ctl.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "detectOrientation", images: thumbs }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && Array.isArray(d.rotations)) rotations = d.rotations;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const deg = Number(rotations[i] || 0);
+      if (deg === 90 || deg === 180 || deg === 270) {
+        const src = it.preview || it.dataUrl || `data:${it.mediaType || "image/jpeg"};base64,${it.data}`;
+        const rotated = await rotateImageDataUrl(src, deg, quality);
+        out.push({
+          ...it,
+          data: rotated.data,
+          preview: rotated.preview,
+          dataUrl: rotated.dataUrl,
+          bytes: rotated.bytes,
+          srcW: rotated.width,
+          srcH: rotated.height,
+          strip: rotated.width > 0 && rotated.height > 0 && rotated.width / rotated.height > 2.2,
+          autoRotated: deg,
+        });
+      } else {
+        out.push(it);
+      }
+    }
+    return out;
+  } catch (_) {
+    return items;
   }
 }

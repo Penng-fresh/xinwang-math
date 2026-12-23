@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import SheetImageViewer from "./SheetImageViewer.jsx";
-import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
+import { compressImageFile, isLikelyImageFile, autoOrientImageItems } from "../utils/compressImage.js";
 
 const C = {
   dark: "#2a2218",
@@ -437,12 +437,17 @@ export default function ExamBuilder({ password }) {
     setPaperBusy(true);
     setPaperMsg(`正在压缩 ${files.length} 张原卷照片…`);
     try {
-      const images = [];
+      const rawItems = [];
       for (let i = 0; i < files.length; i++) {
         setPaperMsg(`正在压缩第 ${i + 1}/${files.length} 张原卷照片…`);
         const res = await compressPaperAdaptive(files[i], files.length);
-        images.push({ data: res.data, mediaType: res.mediaType || "image/jpeg" });
+        rawItems.push({ data: res.data, preview: res.preview || res.dataUrl, mediaType: res.mediaType || "image/jpeg" });
       }
+      const oriented = await autoOrientImageItems(rawItems, {
+        onProgress: (msg) => setPaperMsg(msg),
+        quality: files.length <= 2 ? 0.76 : 0.66,
+      });
+      const images = oriented.map((im) => ({ data: im.data, mediaType: im.mediaType || "image/jpeg" }));
       setPaperMsg("正在上传原卷照片…");
       const r = await fetch("/api/exams", {
         method: "POST",
