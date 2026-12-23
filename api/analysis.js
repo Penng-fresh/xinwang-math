@@ -20,7 +20,11 @@ import { visionJSON } from "../lib/ai.js";
 const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮家长对照「学校原卷」和「学生答题卡」做一次【仅限基础题】的初步看卷提示。
 
 必须严格遵守以下五条硬原则：
-1. 【先算扣分总账（极其重要）】：如果提示里给了学生已知总分（或你在答题卡卷头读到了总分），请先对照原卷满分（通常 120 或 100）算出「总扣分」。再扫一眼最后压轴题的扣分和已找到的基础题扣分——只要两者之和已经等于总扣分，说明其余题目（包括选择题、填空题）全是满分、根本没有丢分，严禁再去挑刺或质疑其他题！
+1. 【只以红笔批改扣分为唯一错题依据（最高红线，严禁把对题判错）】：
+   - 有些学生会把试卷和答题卡混在一起传多页，请先找准带学校老师红笔批改的「答题卡」页面；
+   - **只许针对明确看到老师红笔打叉（×）、半勾、圈错、或小分低于满分的基础题做归因分析**；
+   - 凡是打了红勾（✓）、得了满分、或者根本没看到红笔扣分痕迹的题目，**严禁 AI 自行重算硬说学生做错了**！
+   - 如果提示里给了学生已知总分（或卷头读到了总分），先对照原卷满分算出「总扣分」，把压轴题扣分和已找到的基础题扣分加起来，只要已凑齐总扣分，其余题一律视为满分，严禁再挑刺或质疑。
 2. 【只看基础题，绝不碰压轴题】：只关注选择题/填空题里的基础概念题、纯计算题、解方程、整式/分式/根式化简求值、常规基础应用题与基础几何题。整套卷子最后 1~2 道综合压轴大题（如动点、动角、新定义探究、函数综合压轴等）一律跳过，绝不点评、绝不展开（但算第 1 条扣分总账时可以把压轴题扣掉的分算进总扣分里，免得去前面瞎找扣分）。
 3. 【严禁写废话型「拿不准」】：uncertainItems 默认必须是空数组 []！绝对禁止把「机读选择题填涂区没有红笔勾叉」「客观题没有逐题小分」这类正常阅卷现象写进 uncertainItems。只有当【总扣分账目明显还有未找到的丢分，或某道基础题明确看到扣分/打叉，却因为照片反光、模糊、裁切看不清错因】时，才允许在 uncertainItems 里写 1~2 条具体补拍提示。
 4. 【严格区分印刷体、黑笔原答与红笔订正】：
@@ -84,7 +88,7 @@ async function runBasicFeedback(sheet) {
       message: "您上传的是 PDF 原卷，暂不走图片初筛，彭老师会在后台直接打开 PDF 查看。",
     };
   }
-  const takeSheet = rawSheetList.slice(0, 4);
+  const takeSheet = rawSheetList.slice(0, 8);
   for (const im of takeSheet) {
     const parts = await redisCmd(["LRANGE", K.sheetImg(sheet.id, im.n), "0", "-1"]);
     const data = (parts || []).join("");
@@ -94,9 +98,9 @@ async function runBasicFeedback(sheet) {
     return { status: "error", school, message: "读取答题卡图片失败，请稍后重试。" };
   }
 
-  // 收集同校原卷图片（最多取前 4 页聚焦基础题）
+  // 收集同校原卷图片（最多取 6 页，覆盖完整原卷）
   const paperImgs = [];
-  const takePaperCount = Math.min(Number(paperMeta.count || 0), 4);
+  const takePaperCount = Math.min(Number(paperMeta.count || 0), 6);
   for (let i = 0; i < takePaperCount; i++) {
     const parts = await redisCmd(["LRANGE", K.examSchoolPaperImg(sheet.examId, school, i), "0", "-1"]);
     const data = (parts || []).join("");
