@@ -592,10 +592,10 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, id, sid, imageCount: images.length, examName: meta.examName, studentName: meta.studentName, analyzing: !!exam });
     }
 
-    // ══════════ 改挂考试 ══════════
+    // ══════════ 编辑答题卡信息（改班级/年级、改考试、改学校、改姓名） ══════════
     //
-    // 家长上传时必须选一场，但选错场次是常事（几次月考连着考，当场分不清）。
-    // 这里改的是归属，不动图片字节。examId 传空 = 取消挂靠，只给老师端清理孤儿数据用。
+    // 兼容旧调用（只传 examId）和完整编辑（传 gid / examId / studentName / school）。
+    // 跨班或改名时：自动在目标班认领/新建学生、迁移已填分数、并清理原班空壳学生记录。
     if (req.method === "PATCH") {
       let body = req.body;
       if (typeof body === "string") {
@@ -612,32 +612,162 @@ export default async function handler(req, res) {
       const meta = await getJSON(K.sheet(id));
       if (!meta) return res.status(404).json({ error: "找不到这份答题卡" });
 
-      const want = String(body.examId || "");
-      let exam = null;
-      if (want) {
-        exam = await getJSON(K.exam(want));
-        if (!exam) return res.status(404).json({ error: "这场考试不存在" });
-        // 挂错班会把成绩张冠李戴，且在看板上完全看不出来，必须挡
-        if (exam.gid !== meta.gid) return res.status(400).json({ error: "这场考试不属于这份答题卡的班级" });
+      const targetGid = body.gid !== undefined && String(body.gid).trim() ? String(body.gid).trim() : meta.gid;
+      const targetGroup = await getJSON(K.group(targetGid));
+      if (!targetGroup) return res.status(404).json({ error: "目标班级不存在" });
+
+      const targetName =
+        body.studentName !== undefined
+          ? String(body.studentName).replace(/\s+/g, "").trim()
+          : String(meta.studentName || "").trim();
+      if (!targetName) return res.status(400).json({ error: "学生姓名不能为空" });
+      if (targetName.length > 20) return res.status(400).json({ error: "学生姓名过长" });
+
+      const schoolExplicit = body.school !== undefined;
+      const targetSchool = schoolExplicit
+        ? String(body.school || "").replace(/\s+/g, "").trim().slice(0, 30)
+        : String(meta.school || "").trim();
+
+      const wantExamId =
+        body.examId !== undefined
+          ? String(body.examId || "").trim()
+          : targetGid === meta.gid
+            ? String(meta.examId || "")
+            : "";
+
+      let targetExam = null;
+      if (wantExamId) {
+        targetExam = await getJSON(K.exam(wantExamId));
+        if (!targetExam) return res.status(404).json({ error: "目标考试不存在" });
+        if (targetExam.gid !== targetGid) {
+          return res.status(400).json({ error: "所选考试不属于目标班级" });
+        }
       }
 
-      if ((meta.examId || "") === want) return res.status(200).json({ ok: true, unchanged: true });
+      // 解析目标学生（同班同名直接复用；跨班或改名走 ensureStudent 认领/新建）
+      let targetSid = meta.sid;
+      if (targetGid !== meta.gid || targetName !== (meta.studentName || "")) {
+        const ensured = await ensureStudent({
+          gid: targetGid,
+          school: targetSchool,
+          grade: targetGroup.grade || "",
+          rawName: targetName,
+        });
+        if (ensured.error) return res.status(400).json({ error: ensured.error });
+        targetSid = ensured.sid;
+      }
+
+      // 如果老师显式修改了学校，同步更新目标学生档案（确保考试看板与名单一致）
+      if (schoolExplicit && targetSid) {
+        const stuFull = await getJSON(K.student(targetSid));
+        if (stuFull && (stuFull.school || "") !== targetSchool) {
+          const updatedStu = { ...stuFull, school: targetSchool };
+          await redisPipe([
+            ["SET", K.student(targetSid), JSON.stringify(updatedStu)],
+            [
+              "HSET",
+              K.studentSum(),
+              targetSid,
+              JSON.stringify({
+                sid: targetSid,
+                name: updatedStu.name || targetName,
+                displayName: updatedStu.displayName || targetName,
+                school: targetSchool,
+                grade: updatedStu.grade || targetGroup.grade || "",
+                gid: targetGid,
+                subCount: updatedStu.subCount || 0,
+                createdAt: updatedStu.createdAt || new Date().toISOString(),
+              }),
+            ],
+          ]);
+        }
+      }
 
       const next = {
         ...meta,
-        examId: exam ? exam.id : "",
-        examName: exam ? exam.name : "",
-        examDate: exam ? exam.date : ""
+        gid: targetGid,
+        grade: targetGroup.grade || meta.grade || "",
+        groupName: targetGroup.name || meta.groupName || "",
+        sid: targetSid,
+        studentName: targetName,
+        school: targetSchool,
+        examId: targetExam ? targetExam.id : "",
+        examName: targetExam ? targetExam.name : "",
+        examDate: targetExam ? targetExam.date : "",
       };
 
+      const scoreTs = String(meta.createdAt || Date.now());
       const pipe = [["SET", K.sheet(id), JSON.stringify(next)]];
-      if (meta.examId) pipe.push(["ZREM", K.examSheets(meta.examId), id]);
-      if (exam) pipe.push(["ZADD", K.examSheets(exam.id), String(meta.createdAt || Date.now()), id]);
+      if (meta.gid !== next.gid) {
+        if (meta.gid) pipe.push(["ZREM", K.groupSheets(meta.gid), id]);
+        pipe.push(["ZADD", K.groupSheets(next.gid), scoreTs, id]);
+      }
+      if (meta.sid !== next.sid) {
+        if (meta.sid) pipe.push(["ZREM", K.studentSheets(meta.sid), id]);
+        pipe.push(["ZADD", K.studentSheets(next.sid), scoreTs, id]);
+      }
+      if ((meta.examId || "") !== (next.examId || "")) {
+        if (meta.examId) pipe.push(["ZREM", K.examSheets(meta.examId), id]);
+        if (next.examId) pipe.push(["ZADD", K.examSheets(next.examId), scoreTs, id]);
+      }
       await redisPipe(pipe);
 
-      // 补挂到考试后前端可以点「重新分析」；不在服务端后台触发，原因同上。
+      // 迁移已填分数：如果学生或考试变了，且旧场次下记过分，自动搬到新学生/新场次
+      if (meta.examId && meta.sid && (meta.sid !== next.sid || meta.examId !== next.examId)) {
+        try {
+          const oldScoreRaw = await redisCmd(["HGET", K.examScores(meta.examId), meta.sid]);
+          if (oldScoreRaw) {
+            const parsed = typeof oldScoreRaw === "string" ? JSON.parse(oldScoreRaw) : oldScoreRaw;
+            const scorePipe = [];
+            if (next.examId && next.sid) {
+              const moved = {
+                ...parsed,
+                gid: next.gid,
+                examName: next.examName || parsed.examName || "",
+                updatedAt: Date.now(),
+              };
+              scorePipe.push(["HSET", K.examScores(next.examId), next.sid, JSON.stringify(moved)]);
+              scorePipe.push(["HSET", K.studentScores(next.sid), next.examId, String(moved.score)]);
+            }
+            // 若原学生已经不再有旧考试的其他答题卡，清理旧分数避免脏数据
+            const remainIds = (await redisCmd(["ZREVRANGE", K.studentSheets(meta.sid), "0", "49"])) || [];
+            const remainSheets = await loadMany(remainIds);
+            const stillHasOldExam = remainSheets.some((x) => x.examId === meta.examId);
+            if (!stillHasOldExam) {
+              scorePipe.push(["HDEL", K.examScores(meta.examId), meta.sid]);
+              scorePipe.push(["HDEL", K.studentScores(meta.sid), meta.examId]);
+            }
+            if (scorePipe.length > 0) await redisPipe(scorePipe);
+          }
+        } catch (_) {}
+      }
 
-      return res.status(200).json({ ok: true, examId: next.examId, examName: next.examName, analyzing: !!exam });
+      // 清理原班空壳学生（例如家长误选初一自动建出的八年级学生，移走后若无任何记录则清除）
+      if (meta.sid && meta.sid !== next.sid) {
+        try {
+          const [sc1, sc2] = await redisPipe([
+            ["ZCARD", K.studentSheets(meta.sid)],
+            ["ZCARD", K.studentSubs(meta.sid)],
+          ]);
+          if (Number(sc1 || 0) === 0 && Number(sc2 || 0) === 0) {
+            const cleanPipe = [
+              ["DEL", K.student(meta.sid)],
+              ["ZREM", K.studentIdx(), meta.sid],
+              ["HDEL", K.studentSum(), meta.sid],
+            ];
+            if (meta.gid) cleanPipe.push(["SREM", K.groupMembers(meta.gid), meta.sid]);
+            await redisPipe(cleanPipe);
+          }
+        } catch (_) {}
+      }
+
+      return res.status(200).json({
+        ok: true,
+        sheet: listView(next),
+        examId: next.examId,
+        examName: next.examName,
+        analyzing: !!targetExam,
+      });
     }
 
     // ══════════ 删除 ══════════

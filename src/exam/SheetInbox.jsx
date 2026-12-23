@@ -431,6 +431,11 @@ const INBOX_CACHE = new Map();
 const IMG_CACHE = new Map();
 let CATALOG_CACHE = null;
 
+const EDIT_SCHOOL_SUGGESTIONS = [
+  "宝一中", "新建路中学", "新福园中学", "高新中学", "渭滨一校",
+  "金陵中学", "三迪中学", "店子街中学", "铁五处中学", "烽火中学"
+];
+
 export default function SheetInbox({ password }) {
   const initHit = INBOX_CACHE.get("student||");
   const [catalog, setCatalog] = useState(() => CATALOG_CACHE || []);
@@ -456,6 +461,11 @@ export default function SheetInbox({ password }) {
   const [viewer, setViewer] = useState(null);
   const [analyses, setAnalyses] = useState(() => initHit?.analyses || {}); // sheet id -> AI 分析状态/报告
   const [rerunBusy, setRerunBusy] = useState("");
+  // 编辑答题卡归属（改班级/年级、改考试、改学校、改姓名）
+  const [editingSheet, setEditingSheet] = useState(null);
+  const [editExams, setEditExams] = useState([]);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editErr, setEditErr] = useState("");
 
   const load = async (filterGid, wantMode, filterExam, force = false) => {
     const m = wantMode || mode;
@@ -759,9 +769,83 @@ export default function SheetInbox({ password }) {
       if (!r.ok) throw new Error(d?.error || "改挂失败");
       // 保持当前筛选条件刷新：挪走的就会从当前视图消失，这是对的
       INBOX_CACHE.clear();
+      try { window.dispatchEvent(new Event("xw-sheets-changed")); } catch (_) {}
       await load(gid, mode, examId, true);
     } catch (err2) {
       alert("改挂失败：" + (err2.message || "网络问题"));
+    }
+  };
+
+  // 读取目标班级的考试列表（供编辑弹窗使用）
+  const fetchEditExams = async (targetGid, preferExamName = "") => {
+    if (!targetGid) {
+      setEditExams([]);
+      return;
+    }
+    try {
+      const r = await fetch(
+        `/api/exams?view=list&gid=${encodeURIComponent(targetGid)}&password=${encodeURIComponent(password)}`
+      );
+      const d = await r.json().catch(() => ({}));
+      const list = d.ok && Array.isArray(d.exams) ? d.exams : [];
+      setEditExams(list);
+      if (preferExamName) {
+        const hit = list.find((ex) => ex.name === preferExamName);
+        if (hit) {
+          setEditingSheet((cur) => (cur && cur.gid === targetGid ? { ...cur, examId: hit.id } : cur));
+        }
+      }
+    } catch (_) {
+      setEditExams([]);
+    }
+  };
+
+  const openEditor = (sh, fallbackStu) => {
+    const initGid = sh.gid || fallbackStu?.gid || "";
+    const initSchool = sh.school || fallbackStu?.school || "";
+    const cleanSchool = initSchool === "未分学校" ? "" : initSchool;
+    setEditErr("");
+    setEditingSheet({
+      id: sh.id,
+      gid: initGid,
+      examId: sh.examId || "",
+      examName: sh.examName || "",
+      studentName: sh.studentName || fallbackStu?.name || "",
+      school: cleanSchool,
+    });
+    fetchEditExams(initGid);
+  };
+
+  const saveEditor = async () => {
+    if (!editingSheet) return;
+    if (!editingSheet.gid) return setEditErr("请选择目标班级");
+    if (!editingSheet.studentName.trim()) return setEditErr("请填写学生姓名");
+    setEditBusy(true);
+    setEditErr("");
+    try {
+      const r = await fetch("/api/answer-sheets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingSheet.id,
+          gid: editingSheet.gid,
+          examId: editingSheet.examId || "",
+          studentName: editingSheet.studentName.trim(),
+          school: editingSheet.school.trim(),
+          password,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d?.error || "保存失败");
+      INBOX_CACHE.clear();
+      try { window.dispatchEvent(new Event("xw-sheets-changed")); } catch (_) {}
+      setEditingSheet(null);
+      setOpenId("");
+      await load(gid, mode, examId, true);
+    } catch (e) {
+      setEditErr(e.message || "保存失败");
+    } finally {
+      setEditBusy(false);
     }
   };
 
@@ -1035,6 +1119,14 @@ export default function SheetInbox({ password }) {
                           </div>
                           {expanded && (
                             <div style={{ paddingBottom: 6 }}>
+                              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                                <button
+                                  onClick={() => openEditor(withName, stu)}
+                                  style={{ background: C.soft, border: "1px solid " + C.line, color: C.dark, borderRadius: 8, padding: "5px 12px", fontSize: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 }}
+                                >
+                                  ✎ 编辑年级 / 学校 / 考试 / 姓名
+                                </button>
+                              </div>
                               <AnalysisReport
                                 sheet={withName}
                                 manualScore={scores[stu.sid + "|" + sh.examId]?.score}
@@ -1109,6 +1201,14 @@ export default function SheetInbox({ password }) {
 
               {expanded && (
                 <div style={{ padding: "0 14px 14px", borderTop: "1px solid " + C.line }}>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
+                    <button
+                      onClick={() => openEditor(s)}
+                      style={{ background: C.soft, border: "1px solid " + C.line, color: C.dark, borderRadius: 8, padding: "5px 12px", fontSize: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 }}
+                    >
+                      ✎ 编辑年级 / 学校 / 考试 / 姓名
+                    </button>
+                  </div>
                   {gid && exams.length > 0 && (
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 12, color: C.muted }}>
                       <span style={{ flexShrink: 0 }}>这场属于</span>
@@ -1145,6 +1245,111 @@ export default function SheetInbox({ password }) {
             </div>
           );
         })
+      )}
+
+      {editingSheet && (
+        <div
+          onClick={() => !editBusy && setEditingSheet(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 1200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", maxWidth: 420, background: "#fff", borderRadius: 14, border: "1px solid " + C.line, padding: "18px 16px", boxSizing: "border-box" }}
+          >
+            <div style={{ fontSize: 15.5, fontWeight: 700, color: C.dark, marginBottom: 4 }}>编辑答题卡归属信息</div>
+            <div style={{ fontSize: 12, color: C.dim, marginBottom: 14, lineHeight: 1.7 }}>
+              改班级/年级时，原图和已填分数会自动搬到新班级，原班空壳记录会自动清理。
+            </div>
+
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 4 }}>班级 / 年级</div>
+              <select
+                value={editingSheet.gid}
+                onChange={(e) => {
+                  const nextGid = e.target.value;
+                  setEditingSheet((cur) => ({ ...cur, gid: nextGid, examId: "" }));
+                  fetchEditExams(nextGid, editingSheet.examName);
+                }}
+                style={{ width: "100%", padding: "9px 10px", fontSize: 13.5, fontFamily: "inherit", color: C.dark, background: C.soft, border: "1px solid " + C.line, borderRadius: 9, outline: "none" }}
+              >
+                {catalog.map((s) =>
+                  (s.groups || []).map((g) => (
+                    <option key={g.gid} value={g.gid}>
+                      {(g.grade ? g.grade + " · " : "") + g.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 4 }}>考试场次</div>
+              <select
+                value={editingSheet.examId}
+                onChange={(e) => setEditingSheet((cur) => ({ ...cur, examId: e.target.value }))}
+                style={{ width: "100%", padding: "9px 10px", fontSize: 13.5, fontFamily: "inherit", color: C.dark, background: C.soft, border: "1px solid " + C.line, borderRadius: 9, outline: "none" }}
+              >
+                <option value="">未指定考试</option>
+                {editExams.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}{ex.date ? " · " + ex.date : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 4 }}>学生姓名</div>
+              <input
+                value={editingSheet.studentName}
+                onChange={(e) => setEditingSheet((cur) => ({ ...cur, studentName: e.target.value }))}
+                placeholder="输入正确姓名"
+                maxLength={20}
+                style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 13.5, fontFamily: "inherit", color: C.dark, background: "#fff", border: "1px solid " + C.line, borderRadius: 9, outline: "none" }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 4 }}>就读学校</div>
+              <input
+                list="xw-edit-schools"
+                value={editingSheet.school}
+                onChange={(e) => setEditingSheet((cur) => ({ ...cur, school: e.target.value }))}
+                placeholder="选择或输入学校名称"
+                maxLength={30}
+                style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 13.5, fontFamily: "inherit", color: C.dark, background: "#fff", border: "1px solid " + C.line, borderRadius: 9, outline: "none" }}
+              />
+              <datalist id="xw-edit-schools">
+                {EDIT_SCHOOL_SUGGESTIONS.map((sc) => (
+                  <option key={sc} value={sc} />
+                ))}
+              </datalist>
+            </div>
+
+            {editErr && (
+              <div style={{ background: C.dangerBg, border: "1px solid #f0a0a0", borderRadius: 8, padding: "7px 10px", fontSize: 12, color: C.danger, marginBottom: 12 }}>
+                ⚠ {editErr}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button
+                onClick={() => setEditingSheet(null)}
+                disabled={editBusy}
+                style={{ background: C.soft, border: "1px solid " + C.line, color: "#7a6a4a", borderRadius: 9, padding: "8px 16px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                取消
+              </button>
+              <button
+                onClick={saveEditor}
+                disabled={editBusy}
+                style={{ background: C.dark, border: "none", color: C.cream, borderRadius: 9, padding: "8px 18px", fontSize: 13, fontWeight: 600, cursor: editBusy ? "default" : "pointer", fontFamily: "inherit" }}
+              >
+                {editBusy ? "保存中…" : "保存修改"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 全屏看图器。浮层挂在 body 上，列表 DOM 不卸载，

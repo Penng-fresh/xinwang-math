@@ -94,7 +94,15 @@ export default function ExamBuilder({ password }) {
   const [manageBusy, setManageBusy] = useState(false);
   const [manageMsg, setManageMsg] = useState("");
 
-  // ── 1. 读取班级列表 ──
+  // ── 1. 读取班级列表（并监听答题卡编辑事件清空看板缓存）──
+  useEffect(() => {
+    const onChanged = () => {
+      BOARD_CACHE.clear();
+    };
+    window.addEventListener("xw-sheets-changed", onChanged);
+    return () => window.removeEventListener("xw-sheets-changed", onChanged);
+  }, []);
+
   useEffect(() => {
     if (GROUPS_CACHE && GROUPS_CACHE.length > 0) {
       const sorted = sortGroups(GROUPS_CACHE);

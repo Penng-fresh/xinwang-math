@@ -21,6 +21,17 @@ import { useEffect, useRef, useState } from "react";
 // 年级顺序固定，不按字典序（否则"初三"会排到"初一"前面）
 const GRADES = ["初一", "初二", "初三"];
 
+// 支持通过链接参数 ?grade=g7 / g8 / g9 自动锁定年级，防止家长漏选把八年级传到初一
+function parseUrlGrade() {
+  try {
+    const raw = (new URLSearchParams(window.location.search).get("grade") || "").trim().toLowerCase();
+    if (raw === "g7" || raw === "7" || raw === "初一" || raw === "七年级") return "初一";
+    if (raw === "g8" || raw === "8" || raw === "初二" || raw === "八年级") return "初二";
+    if (raw === "g9" || raw === "9" || raw === "初三" || raw === "九年级") return "初三";
+  } catch (_) {}
+  return "";
+}
+
 function gradesOf(groups) {
   const has = new Set((groups || []).map((g) => g.grade).filter(Boolean));
   return GRADES.filter((g) => has.has(g)).concat([...has].filter((g) => !GRADES.includes(g)));
@@ -245,6 +256,7 @@ function Sel({ label, value, onChange, disabled, children }) {
 
 export default function ExamUpload({ mode = "parent", onUploaded }) {
   const [catalog, setCatalog] = useState(null); // null = 读取中
+  const [lockedGrade, setLockedGrade] = useState(""); // URL 带 ?grade=g7/g8/g9 时锁定年级
   const [grade, setGrade] = useState(""); // 家长端年级筛选（补习班班有多个年级时才出现）
   const [gid, setGid] = useState("");
   const [sid, setSid] = useState("");
@@ -287,6 +299,27 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
         const allGroups = schools.flatMap((s) => s.groups || []);
         const list = loadPeople();
         setPeople(list);
+        // 若链接带了 ?grade=g7/g8/g9，优先锁定到该年级，避免家长误传到默认的初一。
+        const urlGrade = mode === "parent" ? parseUrlGrade() : "";
+        const urlGroup = urlGrade ? allGroups.find((g) => g.grade === urlGrade) : null;
+        if (urlGroup) {
+          setLockedGrade(urlGrade);
+          setGrade(urlGroup.grade);
+          setGid(urlGroup.gid);
+          const sameGradeLast = list.find((p) => {
+            const grp = allGroups.find((g) => g.gid === p.gid);
+            return grp && grp.grade === urlGrade;
+          });
+          if (sameGradeLast) {
+            setGid(sameGradeLast.gid);
+            setName(sameGradeLast.name);
+            const r = pickSchool(sameGradeLast.school, [...new Set([...FIXED_SCHOOLS, ...list.map((p) => p.school).filter(Boolean)])]);
+            setSchoolPick(r.pick);
+            setSchoolOther(r.other);
+            if (sameGradeLast.sid) setSid(sameGradeLast.sid);
+          }
+          return;
+        }
         // 默认落到第一个年级的第一个班，别让家长一进来面对一串空下拉。
         const firstGrade = gradesOf(allGroups)[0] || "";
         const firstGroup = allGroups.find((g) => g.grade === firstGrade) || allGroups[0];
@@ -581,7 +614,7 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
 
       {!loading && catalog.length > 0 && (
         <>
-          {gradeOptions.length > 1 && (
+          {gradeOptions.length > 1 && !lockedGrade && (
             <Sel
               label="年级"
               value={grade}
@@ -600,6 +633,11 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
                 <option key={g} value={g}>{g}</option>
               ))}
             </Sel>
+          )}
+          {lockedGrade && (
+            <div style={{ marginBottom: 12, fontSize: 12.5, color: "#5a4a30", background: C.soft, border: "1px solid " + C.line, borderRadius: 10, padding: "8px 12px" }}>
+              当前上传年级：<b style={{ color: C.dark }}>{lockedGrade}</b>
+            </div>
           )}
 
           {/* 班级始终显示，哪怕只有一个：家长得知道这份卷子传到哪个班了。 */}
