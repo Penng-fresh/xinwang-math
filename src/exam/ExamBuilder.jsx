@@ -908,8 +908,15 @@ export default function ExamBuilder({ password }) {
                               <div style={{ marginTop: 6, lineHeight: 1.75, color: "#4a3a26" }}>
                                 <div>{fbState.feedback.summary}</div>
                                 {(fbState.feedback.confirmedIssues || []).map((it, k) => (
-                                  <div key={k} style={{ marginTop: 4 }}>
-                                    · <b style={{ color: C.danger }}>{it.question}</b>：{it.issue}
+                                  <div key={k} style={{ marginTop: 5 }}>
+                                    · <b style={{ color: C.dark }}>{it.question}</b>
+                                    {it.category && (
+                                      <span style={{ marginLeft: 6, background: "#fff", border: "1px solid " + C.line, color: "#8a5a18", borderRadius: 5, padding: "0 6px", fontSize: 11, fontWeight: 600 }}>
+                                        {it.category}
+                                      </span>
+                                    )}
+                                    ：{it.issue}
+                                    {it.tip ? <div style={{ color: C.muted, fontSize: 11.5, paddingLeft: 10 }}>注意：{it.tip}</div> : null}
                                   </div>
                                 ))}
                                 {(fbState.feedback.uncertainItems || []).map((u, k) => (

@@ -230,13 +230,28 @@ function BasicFeedbackCard({ state, onRetake, onRetry }) {
 
       {confirmed.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: uncertain.length > 0 ? 10 : 8 }}>
-          {confirmed.map((item, idx) => (
-            <div key={idx} style={{ background: "#fff", border: "1px solid #e8d0a0", borderRadius: 9, padding: "9px 11px", fontSize: 12.5, lineHeight: 1.75 }}>
-              <div style={{ fontWeight: 700, color: "#9a3420" }}>{item.question}</div>
-              <div style={{ color: "#3a2e20", marginTop: 2 }}>{item.issue}</div>
-              {item.tip && <div style={{ color: "#6a5a3a", fontSize: 12, marginTop: 3 }}>小提醒：{item.tip}</div>}
-            </div>
-          ))}
+          {confirmed.map((item, idx) => {
+            const cat = item.category || "";
+            const catStyle = cat.includes("概念")
+              ? { bg: "#fde8e8", color: "#a83030", bd: "#f0b0b0" }
+              : cat.includes("熟练")
+                ? { bg: "#fdf3dc", color: "#9a6010", bd: "#e8c878" }
+                : { bg: "#e8f2fc", color: "#285a8a", bd: "#b0d0ec" };
+            return (
+              <div key={idx} style={{ background: "#fff", border: "1px solid #e8d0a0", borderRadius: 9, padding: "9px 11px", fontSize: 12.5, lineHeight: 1.75 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <span style={{ fontWeight: 700, color: "#2a2218" }}>{item.question}</span>
+                  {cat && (
+                    <span style={{ background: catStyle.bg, color: catStyle.color, border: "1px solid " + catStyle.bd, borderRadius: 6, padding: "0 7px", fontSize: 11, fontWeight: 600 }}>
+                      {cat}
+                    </span>
+                  )}
+                </div>
+                <div style={{ color: "#3a2e20", marginTop: 3 }}>{item.issue}</div>
+                {item.tip && <div style={{ color: "#6a5a3a", fontSize: 12, marginTop: 3 }}>注意：{item.tip}</div>}
+              </div>
+            );
+          })}
         </div>
       )}
 
