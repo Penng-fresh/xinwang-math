@@ -276,6 +276,17 @@ function BasicFeedbackCard({ state, onRetake, onRetry }) {
         </div>
       )}
 
+      {uncertain.length === 0 && fb.needRetake && onRetake && (
+        <div style={{ marginBottom: 8 }}>
+          <button
+            onClick={onRetake}
+            style={{ background: "#fff", border: "1px solid #d8b460", color: "#6a4a10", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            📷 换个角度补拍清晰照片
+          </button>
+        </div>
+      )}
+
       <div style={{ fontSize: 11.5, color: "#8a7a5a", lineHeight: 1.7, marginTop: 6 }}>
         说明：以上为 AI 对照原卷的基础题初步提示，压轴综合题不在此处展开；彭老师会在后台逐份查看原件，有疑问随时私信。
       </div>

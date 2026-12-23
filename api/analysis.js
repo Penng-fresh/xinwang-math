@@ -22,8 +22,9 @@ const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮�
 必须严格遵守以下五条硬原则：
 1. 【只以红笔批改扣分为唯一错题依据（最高红线，严禁把对题判错）】：
    - 有些学生会把试卷和答题卡混在一起传多页，请先找准带学校老师红笔批改的「答题卡」页面；
-   - **只许针对明确看到老师红笔打叉（×）、半勾、圈错、或小分低于满分的基础题做归因分析**；
+   - **只许针对明确看到老师红笔打叉（×）、半勾、圈错、或小分低于满分的基础题做归因分析**；若答题卡照片是横着旋转 90 度拍的，必须先在脑中转正方向再逐格核对题号，严禁把相邻题格的红勾红叉看串；
    - 凡是打了红勾（✓）、得了满分、或者根本没看到红笔扣分痕迹的题目，**严禁 AI 自行重算硬说学生做错了**！
+   - 每条 confirmedIssues 必须同时写出你亲眼看到的红笔证据（evidence）和把握度（confidence："high" 或 "medium"）；只要照片偏斜、字迹模糊或题格易串导致你没有 100% 把握，一律标 "medium"，系统会自动过滤，宁缺毋滥。
    - 如果提示里给了学生已知总分（或卷头读到了总分），先对照原卷满分算出「总扣分」，把压轴题扣分和已找到的基础题扣分加起来，只要已凑齐总扣分，其余题一律视为满分，严禁再挑刺或质疑。
 2. 【只看基础题，绝不碰压轴题】：只关注选择题/填空题里的基础概念题、纯计算题、解方程、整式/分式/根式化简求值、常规基础应用题与基础几何题。整套卷子最后 1~2 道综合压轴大题（如动点、动角、新定义探究、函数综合压轴等）一律跳过，绝不点评、绝不展开（但算第 1 条扣分总账时可以把压轴题扣掉的分算进总扣分里，免得去前面瞎找扣分）。
 3. 【严禁写废话型「拿不准」】：uncertainItems 默认必须是空数组 []！绝对禁止把「机读选择题填涂区没有红笔勾叉」「客观题没有逐题小分」这类正常阅卷现象写进 uncertainItems。只有当【总扣分账目明显还有未找到的丢分，或某道基础题明确看到扣分/打叉，却因为照片反光、模糊、裁切看不清错因】时，才允许在 uncertainItems 里写 1~2 条具体补拍提示。
@@ -47,6 +48,8 @@ const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮�
     {
       "question": "题号，如：第18题",
       "category": "概念没吃透 或 熟练度不够 或 审题计算大意 或 答题规范/跳步",
+      "evidence": "亲眼看到的红笔批改痕迹，如：第18题旁画了红叉 / 第22题红笔标了-1",
+      "confidence": "high 或 medium",
       "issue": "用家长听得懂的大白话说明错因本质，少堆公式（25~55字）",
       "tip": "一句家长能看懂的注意点或提醒方向（15~40字）"
     }
@@ -148,23 +151,32 @@ async function runBasicFeedback(sheet) {
     budgetMs: 85000,
   });
 
+  const rawConfirmed = Array.isArray(json?.confirmedIssues)
+    ? json.confirmedIssues.filter((x) => x && (x.question || x.issue))
+    : [];
+  const highConfirmed = rawConfirmed
+    .filter((x) => String(x.confidence || "high").toLowerCase() === "high" && String(x.evidence || "").trim().length >= 2)
+    .slice(0, 4)
+    .map((x) => ({
+      question: String(x.question || "").trim(),
+      category: String(x.category || "").trim(),
+      evidence: String(x.evidence || "").trim(),
+      issue: String(x.issue || "").trim(),
+      tip: String(x.tip || "").trim(),
+    }));
+  const droppedCount = rawConfirmed.length - highConfirmed.length;
+  const fallbackSummary =
+    highConfirmed.length === 0 && droppedCount > 0
+      ? "答题卡已收到！部分页面角度偏斜或字迹较浅，系统暂不做勉强判断，彭老师会在后台查看原件。"
+      : String(json?.summary || "").trim() || "已对照原卷查看基础题部分，具体请以彭老师人工查看为准。";
+
   const feedback = {
     status: "done",
     school,
     paperPagesUsed: paperImgs.length,
     sheetPagesUsed: sheetImgs.length,
-    summary: String(json?.summary || "").trim() || "已对照原卷查看基础题部分，具体请以彭老师人工查看为准。",
-    confirmedIssues: Array.isArray(json?.confirmedIssues)
-      ? json.confirmedIssues
-          .filter((x) => x && (x.question || x.issue))
-          .slice(0, 4)
-          .map((x) => ({
-            question: String(x.question || "").trim(),
-            category: String(x.category || "").trim(),
-            issue: String(x.issue || "").trim(),
-            tip: String(x.tip || "").trim(),
-          }))
-      : [],
+    summary: fallbackSummary,
+    confirmedIssues: highConfirmed,
     uncertainItems: Array.isArray(json?.uncertainItems)
       ? json.uncertainItems
           .filter((x) => x && (x.question || x.reason))
@@ -174,7 +186,7 @@ async function runBasicFeedback(sheet) {
             reason: String(x.reason || "").trim(),
           }))
       : [],
-    needRetake: !!json?.needRetake,
+    needRetake: !!json?.needRetake || (highConfirmed.length === 0 && droppedCount > 0),
     updatedAt: Date.now(),
   };
 
