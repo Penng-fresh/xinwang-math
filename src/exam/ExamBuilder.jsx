@@ -1,20 +1,19 @@
-// 建卷：老师端「考试」页签
+// 考试考情看板 + 同校集中看卡（老师端「考试」页签）
 //
-// 一场考试 = 一个分组（学校+年级+班）+ 一张卷子结构。
-// 卷子结构就是 8-12 行：这个大题叫什么、多少分、属于哪档、考的是什么。
-//
-// 为什么不用传 Word：报告只写到「第21题 有理数混合运算 4/24」，
-// 不展示题干和图形。为这点信息去解析 Word 的题号、分值写法，出错概率
-// 比手填高得多。
-//
-// 一个硬校验：各大题满分加起来必须等于卷子总分。对不上就不让保存，
-// 因为后面每份答卷的「得分之和 = 总分」校验全靠这个总分。
+// 核心工作流（适配补习班「一班多校」的真实结构）：
+//   1. 选「年级/班级 + 考试场次」，自动按学校分组汇总已交答题卡、分数概览与本班未交名单；
+//   2. 点进任意一所学校，集中查看同校所有学生的分数和答题卡原图（并发加载 + 全屏缩放看图器）；
+//   3. 可按学校按需上传/保存一套原卷照片，看同校答题卡时一键打开对照原卷；
+//   4. 原有的「新建考试 / 开放结束状态」收进右上角「场次管理」，不占日常主界面。
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import SheetImageViewer from "./SheetImageViewer.jsx";
+import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
 
 const C = {
   dark: "#2a2218",
   bg: "#f5f0e8",
+  cream: "#fff8ee",
   card: "#fff",
   soft: "#faf6ee",
   accent: "#e8a030",
@@ -28,552 +27,943 @@ const C = {
   goodBg: "#e8f5e8",
 };
 
-// 按钮上只用两三个字：四个字在这个宽度里会折行，看起来像坏掉了。
-// 完整含义放在表格上方那行说明里。
-const LEVELS = [
-  ["base", "不该丢", "#c03030", "#fde8e8"],
-  ["mid", "讲过", "#a06a10", "#fdf3dc"],
-  ["hard", "压轴", "#6a6a6a", "#eeeeee"],
-];
-const LEVEL_HINT = "不该丢 = 应知应会，丢了要补；讲过 = 课上讲过同类，还没练熟；压轴 = 本来就难，丢了正常";
-
+const GRADE_ORDER = ["初一", "初二", "初三"];
 const STATUS_TEXT = { draft: "未开放", open: "已开放", closed: "已结束" };
 
-const S = {
-  label: { fontSize: 11, color: C.muted, marginBottom: 5, letterSpacing: "0.5px" },
-  input: {
-    width: "100%",
-    padding: "8px 11px",
-    border: "1px solid " + C.border,
-    borderRadius: 8,
-    fontSize: 13.5,
-    color: C.dark,
-    background: "#fff",
-    boxSizing: "border-box",
-    fontFamily: "inherit",
-    outline: "none",
-  },
-  btn: {
-    background: C.dark,
-    color: "#fef3dc",
-    border: "none",
-    borderRadius: 9,
-    padding: "10px 18px",
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: "pointer",
-    fontFamily: "inherit",
-  },
-  btnGhost: {
-    background: "transparent",
-    color: C.muted,
-    border: "1px solid " + C.border,
-    borderRadius: 9,
-    padding: "9px 16px",
-    fontSize: 12.5,
-    cursor: "pointer",
-    fontFamily: "inherit",
-  },
-  card: {
-    background: C.card,
-    border: "1px solid " + C.line,
-    borderRadius: 12,
-    padding: "16px 16px",
-    marginBottom: 12,
-  },
-};
+// 模块级缓存：切页签回来秒开
+let GROUPS_CACHE = null;
+const EXAMS_CACHE = new Map();
+const BOARD_CACHE = new Map();
+const SHEET_IMG_CACHE = new Map();
+const PAPER_IMG_CACHE = new Map();
 
-let rowSeq = 100;
-const newRow = () => ({ key: "s" + ++rowSeq, label: "", fullScore: "", level: "base", name: "" });
-
-function compressPaperImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("读取文件失败"));
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("图片解析失败"));
-      img.onload = () => {
-        const MAX = 1600; // 试卷小字多，1600px 保证清晰度
-        let w = img.width, h = img.height;
-        if (w > MAX || h > MAX) {
-          if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
-          else { w = Math.round(w * MAX / h); h = MAX; }
-        }
-        const cv = document.createElement("canvas");
-        cv.width = w; cv.height = h;
-        cv.getContext("2d").drawImage(img, 0, 0, w, h);
-        cv.toBlob((blob) => {
-          if (!blob) return reject(new Error("压缩失败"));
-          const r2 = new FileReader();
-          r2.onload = (e2) => {
-            const full = e2.target.result;
-            resolve({ data: full.split(",")[1], mediaType: "image/jpeg" });
-          };
-          r2.onerror = () => reject(new Error("读取失败"));
-          r2.readAsDataURL(blob);
-        }, "image/jpeg", 0.85);
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
+function sortGroups(list) {
+  return [...(list || [])].sort((a, b) => {
+    const ia = GRADE_ORDER.indexOf(a.grade);
+    const ib = GRADE_ORDER.indexOf(b.grade);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
   });
 }
 
+function b64ToBlobUrl(b64, mediaType) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: mediaType || "application/octet-stream" }));
+}
+
+function fmtShortTime(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 export default function ExamBuilder({ password }) {
-  const [groups, setGroups] = useState([]);
-  const [gid, setGid] = useState("");
+  const [groups, setGroups] = useState(() => GROUPS_CACHE || []);
+  const [gid, setGid] = useState(() => (GROUPS_CACHE && GROUPS_CACHE[0] ? GROUPS_CACHE[0].gid : ""));
   const [exams, setExams] = useState([]);
-  const [mode, setMode] = useState("list");
-  const [editing, setEditing] = useState(null);
+  const [examId, setExamId] = useState("");
+
+  // 看板数据
+  const [students, setStudents] = useState([]);
+  const [scores, setScores] = useState({});
+  const [members, setMembers] = useState([]);
+  const [schoolPapers, setSchoolPapers] = useState({});
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
 
-  const [parsingPhoto, setParsingPhoto] = useState(false);
-  const photoInputRef = useRef(null);
+  // 视图控制
+  const [selectedSchool, setSelectedSchool] = useState("");
+  const [showMissing, setShowMissing] = useState(false);
+  const [showManage, setShowManage] = useState(false);
 
-  // 新建表单
+  // 同校看卡展开状态 & 图片缓存
+  const [openSid, setOpenSid] = useState("");
+  const [sheetImgs, setSheetImgs] = useState(() => Object.fromEntries(SHEET_IMG_CACHE.entries()));
+  const [imgBusy, setImgBusy] = useState("");
+  const [paperImgs, setPaperImgs] = useState(() => Object.fromEntries(PAPER_IMG_CACHE.entries()));
+  const [paperBusy, setPaperBusy] = useState(false);
+  const [paperMsg, setPaperMsg] = useState("");
+  const [viewer, setViewer] = useState(null);
+  const paperInputRef = useRef(null);
+
+  // 场次管理表单
   const [newName, setNewName] = useState("");
   const [newDate, setNewDate] = useState("");
+  const [manageBusy, setManageBusy] = useState(false);
+  const [manageMsg, setManageMsg] = useState("");
 
-  // 编辑中的卷子结构
-  const [paperTitle, setPaperTitle] = useState("");
-  const [totalScore, setTotalScore] = useState("");
-  const [rows, setRows] = useState([newRow()]);
-
-  async function handlePhotoUpload(evt) {
-    const files = Array.from(evt.target.files || []);
-    if (files.length === 0) return;
-    if (files.length > 6) {
-      setErr("一次最多选择 6 张试卷图片");
+  // ── 1. 读取班级列表 ──
+  useEffect(() => {
+    if (GROUPS_CACHE && GROUPS_CACHE.length > 0) {
+      const sorted = sortGroups(GROUPS_CACHE);
+      setGroups(sorted);
+      if (!gid && sorted[0]) setGid(sorted[0].gid);
       return;
     }
-    setErr("");
-    setMsg("正在压缩试卷图片并上传，请稍候...");
-    setParsingPhoto(true);
-
-    try {
-      const compressedList = [];
-      for (let i = 0; i < files.length; i++) {
-        setMsg(`正在处理第 ${i + 1}/${files.length} 张试卷照片...`);
-        const c = await compressPaperImage(files[i]);
-        compressedList.push(c);
-      }
-
-      setMsg("AI 正在深度识别试卷标题、满分与各大题结构（约 10~15 秒），请稍候...");
-      const d = await post({
-        action: "parsePaperImages",
-        images: compressedList,
-      });
-
-      if (!d.ok) {
-        setErr("AI 试卷识别失败：" + (d.error || "未知原因"));
-        return;
-      }
-
-      const p = d.paper;
-      if (p.title) setPaperTitle(p.title);
-      if (p.totalScore) setTotalScore(String(p.totalScore));
-      if (Array.isArray(p.sections) && p.sections.length > 0) {
-        setRows(
-          p.sections.map((s) => ({
-            key: "c" + ++rowSeq,
-            label: s.label || "",
-            fullScore: String(s.fullScore || ""),
-            level: s.level || "base",
-            name: s.name || "",
-          }))
-        );
-        setMsg(`已成功识别出 ${p.sections.length} 道大题（总分 ${p.totalScore || 0} 分）！请核对各大题满分，确认无误后点击下方「保存卷子结构」。`);
-      } else {
-        setErr("AI 未能在试卷照片中找到明确的大题结构，请手动录入或重新拍摄。");
-      }
-    } catch (e) {
-      setErr("识别过程出错：" + (e.message || "网络异常"));
-    } finally {
-      setParsingPhoto(false);
-      if (evt.target) evt.target.value = "";
-    }
-  }
-
-  async function get(qs) {
-    const r = await fetch("/api/exams?" + qs + "&password=" + encodeURIComponent(password));
-    return r.json();
-  }
-  async function post(payload) {
-    const r = await fetch("/api/exams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, password }),
-    });
-    return r.json();
-  }
-  async function del(payload) {
-    const r = await fetch("/api/exams", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, password }),
-    });
-    return r.json();
-  }
-
-  useEffect(() => {
+    let alive = true;
     (async () => {
       try {
         const r = await fetch("/api/roster?view=groups&password=" + encodeURIComponent(password));
-        const d = await r.json();
-        // 注意：roster 的分组接口只返回 {groups:[...]}，没有 ok 字段，
-        // 不能按 d.ok 判断，否则永远进 else 分支。
+        const d = await r.json().catch(() => ({}));
+        if (!alive) return;
         if (Array.isArray(d.groups)) {
-          setGroups(d.groups);
-          if (d.groups[0]) setGid(d.groups[0].gid);
-        } else setErr(d.error || "读取分组失败");
+          const sorted = sortGroups(d.groups);
+          GROUPS_CACHE = sorted;
+          setGroups(sorted);
+          if (sorted[0]) setGid(sorted[0].gid);
+        } else {
+          setErr(d?.error || "读取班级失败");
+          setLoading(false);
+        }
       } catch (e) {
-        setErr("读取分组失败：" + e.message);
-      } finally {
+        if (!alive) return;
+        setErr("读取班级失败：" + (e.message || "网络异常"));
         setLoading(false);
       }
     })();
+    return () => {
+      alive = false;
+    };
   }, [password]);
+
+  // ── 2. 切班级时读取该班考试列表 ──
+  const loadExamsList = async (targetGid, force = false) => {
+    if (!targetGid) return;
+    if (!force && EXAMS_CACHE.has(targetGid)) {
+      const cached = EXAMS_CACHE.get(targetGid);
+      setExams(cached);
+      pickDefaultExam(cached);
+      return;
+    }
+    try {
+      const r = await fetch(
+        `/api/exams?view=list&gid=${encodeURIComponent(targetGid)}&password=${encodeURIComponent(password)}`
+      );
+      const d = await r.json().catch(() => ({}));
+      const list = d.ok && Array.isArray(d.exams) ? d.exams : [];
+      EXAMS_CACHE.set(targetGid, list);
+      setExams(list);
+      pickDefaultExam(list);
+    } catch (e) {
+      setErr("读取考试列表失败：" + (e.message || "网络异常"));
+      setLoading(false);
+    }
+  };
+
+  function pickDefaultExam(list) {
+    if (!list || list.length === 0) {
+      setExamId("");
+      setLoading(false);
+      return;
+    }
+    // 优先选「第二次月考」或「期中考试」，其次选第一个开放场次
+    const prefer =
+      list.find((x) => /第二次月考/.test(x.name || "")) ||
+      list.find((x) => /期末/.test(x.name || "")) ||
+      list.find((x) => x.status === "open") ||
+      list[0];
+    setExamId((cur) => (cur && list.some((x) => x.id === cur) ? cur : prefer.id));
+  }
 
   useEffect(() => {
     if (!gid) return;
-    loadExams(gid);
+    setSelectedSchool("");
+    setShowMissing(false);
+    setOpenSid("");
+    loadExamsList(gid, false);
   }, [gid]);
 
-  async function loadExams(g) {
-    try {
-      const d = await get("view=list&gid=" + encodeURIComponent(g));
-      if (d.ok) setExams(d.exams || []);
-      else setErr(d.error || "读取考试列表失败");
-    } catch (e) {
-      setErr("读取考试列表失败：" + e.message);
+  // ── 3. 并行加载本场考试看板数据（答题卡+分数 + 本班名单 + 各校原卷元数据）──
+  const loadBoard = async (targetGid, targetExamId, force = false) => {
+    if (!targetGid || !targetExamId) return;
+    const key = `${targetGid}|${targetExamId}`;
+    if (!force && BOARD_CACHE.has(key)) {
+      const hit = BOARD_CACHE.get(key);
+      setStudents(hit.students);
+      setScores(hit.scores);
+      setMembers(hit.members);
+      setSchoolPapers(hit.schoolPapers);
+      setLoading(false);
+      return;
     }
-  }
-
-  async function createExam() {
-    if (!gid) return setErr("请先建一个分组（在「学生名单」页签里）");
-    if (!newName.trim()) return setErr("考试名称要填，比如「期中考试」");
+    setLoading(true);
     setErr("");
-    setBusy(true);
     try {
-      const d = await post({ action: "create", gid, name: newName.trim(), date: newDate });
-      if (!d.ok) return setErr(d.error || "新建失败");
+      const [sheetRes, memberRes, paperRes] = await Promise.all([
+        fetch(
+          `/api/answer-sheets?view=students&gid=${encodeURIComponent(targetGid)}&examId=${encodeURIComponent(targetExamId)}&password=${encodeURIComponent(password)}`
+        ).then((r) => r.json().catch(() => ({}))),
+        fetch(`/api/roster?view=pick&gid=${encodeURIComponent(targetGid)}`).then((r) => r.json().catch(() => ({}))),
+        fetch(
+          `/api/exams?view=schoolPapers&examId=${encodeURIComponent(targetExamId)}&password=${encodeURIComponent(password)}`
+        ).then((r) => r.json().catch(() => ({}))),
+      ]);
+
+      const nextStudents = Array.isArray(sheetRes.students) ? sheetRes.students : [];
+      const nextScores = sheetRes.scores && typeof sheetRes.scores === "object" ? sheetRes.scores : {};
+      const nextMembers = Array.isArray(memberRes.students) ? memberRes.students : [];
+      const nextPapers = paperRes.ok && paperRes.papers ? paperRes.papers : {};
+
+      BOARD_CACHE.set(key, {
+        students: nextStudents,
+        scores: nextScores,
+        members: nextMembers,
+        schoolPapers: nextPapers,
+      });
+      setStudents(nextStudents);
+      setScores(nextScores);
+      setMembers(nextMembers);
+      setSchoolPapers(nextPapers);
+    } catch (e) {
+      setErr("读取考情数据失败：" + (e.message || "网络异常"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!gid || !examId) return;
+    setSelectedSchool("");
+    setShowMissing(false);
+    setOpenSid("");
+    loadBoard(gid, examId, false);
+  }, [gid, examId]);
+
+  // ── 按学校分组统计 ──
+  const schoolGroups = useMemo(() => {
+    const map = new Map();
+    students.forEach((stu) => {
+      const raw = String(stu.school || "").trim();
+      const sc = raw && raw !== "未分学校" ? raw : "未填学校";
+      if (!map.has(sc)) map.set(sc, []);
+      map.get(sc).push(stu);
+    });
+    const arr = [...map.entries()].map(([school, list]) => {
+      const scNums = list
+        .map((s) => scores[s.sid + "|" + examId]?.score)
+        .filter((v) => v !== undefined && v !== null && v !== "")
+        .map(Number)
+        .filter((n) => Number.isFinite(n));
+      const totalSheets = list.reduce((acc, s) => acc + (s.sheets?.length || 0), 0);
+      return {
+        school,
+        students: list,
+        totalSheets,
+        scoredCount: scNums.length,
+        minScore: scNums.length ? Math.min(...scNums) : null,
+        maxScore: scNums.length ? Math.max(...scNums) : null,
+        paper: schoolPapers[school] || null,
+      };
+    });
+    return arr.sort((a, b) => {
+      if (a.school === "未填学校") return 1;
+      if (b.school === "未填学校") return -1;
+      return b.students.length - a.students.length;
+    });
+  }, [students, scores, examId, schoolPapers]);
+
+  const missingMembers = useMemo(() => {
+    const got = new Set(students.map((s) => s.sid));
+    return members.filter((m) => !got.has(m.sid));
+  }, [members, students]);
+
+  const activeSchoolGroup = useMemo(
+    () => schoolGroups.find((g) => g.school === selectedSchool) || null,
+    [schoolGroups, selectedSchool]
+  );
+
+  const curGroup = groups.find((g) => g.gid === gid);
+  const curExam = exams.find((e) => e.id === examId);
+
+  // ── 并发拉取某份答题卡原图 ──
+  const ensureSheetImages = async (sheet) => {
+    if (!sheet || !sheet.id) return;
+    if (SHEET_IMG_CACHE.has(sheet.id)) {
+      setSheetImgs((cur) => ({ ...cur, [sheet.id]: SHEET_IMG_CACHE.get(sheet.id) }));
+      return;
+    }
+    setImgBusy(sheet.id);
+    try {
+      const count = sheet.imageCount || 0;
+      const out = await Promise.all(
+        Array.from({ length: count }, async (_, n) => {
+          const r = await fetch(
+            `/api/answer-sheets?view=img&id=${encodeURIComponent(sheet.id)}&n=${n}&password=${encodeURIComponent(password)}`
+          );
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error || "取图失败");
+          if (d.mediaType === "application/pdf") {
+            return { mediaType: d.mediaType, blobUrl: b64ToBlobUrl(d.data, d.mediaType) };
+          }
+          return { mediaType: d.mediaType, dataUrl: `data:${d.mediaType || "image/jpeg"};base64,${d.data}` };
+        })
+      );
+      SHEET_IMG_CACHE.set(sheet.id, out);
+      setSheetImgs((cur) => ({ ...cur, [sheet.id]: out }));
+    } catch (e) {
+      setSheetImgs((cur) => ({ ...cur, [sheet.id]: { error: e.message || "取图失败" } }));
+    } finally {
+      setImgBusy("");
+    }
+  };
+
+  // 点开某个学生：自动并发拉取他这场的所有答题卡图片
+  const toggleStudent = async (stu) => {
+    if (openSid === stu.sid) {
+      setOpenSid("");
+      return;
+    }
+    setOpenSid(stu.sid);
+    await Promise.all((stu.sheets || []).map((sh) => ensureSheetImages(sh)));
+  };
+
+  // ── 并发拉取某学校原卷照片 ──
+  const loadSchoolPaperImages = async (school, meta) => {
+    if (!examId || !school || !meta || !meta.count) return null;
+    const key = `${examId}|${school}`;
+    if (PAPER_IMG_CACHE.has(key)) {
+      const cached = PAPER_IMG_CACHE.get(key);
+      setPaperImgs((cur) => ({ ...cur, [key]: cached }));
+      return cached;
+    }
+    setPaperBusy(true);
+    try {
+      const out = await Promise.all(
+        Array.from({ length: meta.count }, async (_, n) => {
+          const r = await fetch(
+            `/api/exams?view=schoolPaperImg&examId=${encodeURIComponent(examId)}&school=${encodeURIComponent(school)}&n=${n}&password=${encodeURIComponent(password)}`
+          );
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error || "取原卷失败");
+          return { mediaType: d.mediaType || "image/jpeg", dataUrl: `data:${d.mediaType || "image/jpeg"};base64,${d.data}` };
+        })
+      );
+      PAPER_IMG_CACHE.set(key, out);
+      setPaperImgs((cur) => ({ ...cur, [key]: out }));
+      return out;
+    } catch (e) {
+      setPaperMsg("原卷加载失败：" + (e.message || "网络异常"));
+      return null;
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  // 进某所学校时，如果已挂原卷则自动静默加载缩略图
+  useEffect(() => {
+    if (!selectedSchool || !examId) return;
+    setPaperMsg("");
+    const meta = schoolPapers[selectedSchool];
+    if (meta && meta.count > 0) {
+      loadSchoolPaperImages(selectedSchool, meta);
+    }
+  }, [selectedSchool, examId, schoolPapers]);
+
+  // 上传/替换某学校原卷照片（统一走 compressImageFile）
+  const handleUploadSchoolPaper = async (evt) => {
+    const files = Array.from(evt.target.files || []).filter(isLikelyImageFile);
+    if (evt.target) evt.target.value = "";
+    if (files.length === 0) return;
+    if (files.length > 6) {
+      setPaperMsg("一次最多选择 6 张原卷照片");
+      return;
+    }
+    setPaperBusy(true);
+    setPaperMsg(`正在压缩 ${files.length} 张原卷照片…`);
+    try {
+      const images = [];
+      for (let i = 0; i < files.length; i++) {
+        const res = await compressImageFile(files[i], { maxSide: 1800, quality: 0.78 });
+        images.push({ data: res.data, mediaType: res.mediaType || "image/jpeg" });
+      }
+      setPaperMsg("正在上传原卷照片…");
+      const r = await fetch("/api/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "saveSchoolPaper",
+          examId,
+          school: selectedSchool,
+          images,
+          password,
+        }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d?.error || "上传失败");
+
+      const key = `${examId}|${selectedSchool}`;
+      const localList = images.map((im) => ({
+        mediaType: im.mediaType,
+        dataUrl: `data:${im.mediaType};base64,${im.data}`,
+      }));
+      PAPER_IMG_CACHE.set(key, localList);
+      setPaperImgs((cur) => ({ ...cur, [key]: localList }));
+      setSchoolPapers((cur) => ({ ...cur, [selectedSchool]: d.paper }));
+      BOARD_CACHE.delete(`${gid}|${examId}`);
+      setPaperMsg(`已保存 ${images.length} 页原卷照片`);
+    } catch (e) {
+      setPaperMsg("上传失败：" + (e.message || "网络异常"));
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  const handleDeleteSchoolPaper = async () => {
+    if (!confirm(`删除「${selectedSchool}」已上传的原卷照片？`)) return;
+    setPaperBusy(true);
+    setPaperMsg("");
+    try {
+      const r = await fetch("/api/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deleteSchoolPaper", examId, school: selectedSchool, password }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d?.error || "删除失败");
+      const key = `${examId}|${selectedSchool}`;
+      PAPER_IMG_CACHE.delete(key);
+      setPaperImgs((cur) => {
+        const next = { ...cur };
+        delete next[key];
+        return next;
+      });
+      setSchoolPapers((cur) => {
+        const next = { ...cur };
+        delete next[selectedSchool];
+        return next;
+      });
+      BOARD_CACHE.delete(`${gid}|${examId}`);
+    } catch (e) {
+      setPaperMsg("删除失败：" + (e.message || "网络异常"));
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  // 打开该校原卷看图器
+  const openSchoolPaperViewer = async (startIndex = 0) => {
+    const meta = schoolPapers[selectedSchool];
+    if (!meta || !meta.count) return;
+    const key = `${examId}|${selectedSchool}`;
+    let list = paperImgs[key] || PAPER_IMG_CACHE.get(key);
+    if (!list) list = await loadSchoolPaperImages(selectedSchool, meta);
+    if (!Array.isArray(list) || list.length === 0) return;
+    setViewer({
+      items: list.map((im, idx) => ({
+        dataUrl: im.dataUrl,
+        label: `${selectedSchool} 原卷 · 第 ${idx + 1} 页`,
+      })),
+      index: startIndex,
+      title: `${selectedSchool} · ${curExam?.name || "原卷"}`,
+    });
+  };
+
+  // 老师直接补填或修改分数
+  const editStudentScore = async (stu) => {
+    const cur = scores[stu.sid + "|" + examId]?.score;
+    const next = window.prompt(
+      `${stu.name}（${curExam?.name || "本场考试"}）的分数`,
+      cur !== undefined && cur !== null ? String(cur) : ""
+    );
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!/^\d{1,3}(\.\d)?$/.test(trimmed)) return alert("请填数字，比如 108 或 108.5");
+    const val = Number(trimmed);
+    try {
+      const r = await fetch("/api/scores", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gid, sid: stu.sid, examId, score: val, source: "teacher" }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d?.error || "保存分数失败");
+      setScores((prev) => ({ ...prev, [stu.sid + "|" + examId]: { score: val, source: "teacher" } }));
+      BOARD_CACHE.delete(`${gid}|${examId}`);
+    } catch (e) {
+      alert("保存分数失败：" + (e.message || "网络异常"));
+    }
+  };
+
+  // ── 场次管理操作 ──
+  const createExam = async () => {
+    if (!gid) return;
+    if (!newName.trim()) return setManageMsg("请先填考试名称，比如「第三次月考」");
+    setManageBusy(true);
+    setManageMsg("");
+    try {
+      const r = await fetch("/api/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", gid, name: newName.trim(), date: newDate.trim(), password }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d?.error || "新建失败");
       setNewName("");
       setNewDate("");
-      await loadExams(gid);
-      openEdit(d.exam);
+      EXAMS_CACHE.delete(gid);
+      await loadExamsList(gid, true);
+      setManageMsg("已新建考试场次");
+    } catch (e) {
+      setManageMsg("新建失败：" + (e.message || "网络异常"));
     } finally {
-      setBusy(false);
+      setManageBusy(false);
     }
-  }
+  };
 
-  function openEdit(e) {
-    setEditing(e);
-    setPaperTitle(e.paper?.title || "");
-    setTotalScore(e.paper?.totalScore ? String(e.paper.totalScore) : "");
-    const rs = (e.paper?.sections || []).map((s) => ({ ...s, fullScore: String(s.fullScore) }));
-    setRows(rs.length ? rs : [newRow()]);
-    setMode("edit");
-    setErr("");
-    setMsg("");
-  }
-
-  function updateRow(i, patch) {
-    setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
-  }
-
-  function removeRow(i) {
-    setRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== i)));
-  }
-
-  const sum = rows.reduce((n, r) => {
-    const v = parseFloat(r.fullScore);
-    return n + (isFinite(v) ? v : 0);
-  }, 0);
-  const totalNum = parseFloat(totalScore);
-  const sumOk = isFinite(totalNum) && Math.abs(sum - totalNum) < 0.01;
-
-  async function savePaper() {
-    setErr("");
-    setMsg("");
-    const payload = {
-      action: "save",
-      id: editing.id,
-      paper: {
-        title: paperTitle.trim() || editing.name,
-        totalScore: parseFloat(totalScore),
-        sections: rows.map((r) => ({
-          key: r.key,
-          label: r.label.trim(),
-          fullScore: parseFloat(r.fullScore),
-          level: r.level,
-          name: (r.name || "").trim(),
-        })),
-      },
-    };
-    setBusy(true);
+  const toggleExamClosed = async (ex) => {
+    const nextStatus = ex.status === "closed" ? "draft" : "closed";
+    setManageBusy(true);
+    setManageMsg("");
     try {
-      const d = await post(payload);
-      if (!d.ok) return setErr(d.error || "保存失败");
-      setEditing(d.exam);
-      setMsg("已保存");
-      await loadExams(gid);
+      const r = await fetch("/api/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", id: ex.id, status: nextStatus, password }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d?.error || "操作失败");
+      EXAMS_CACHE.delete(gid);
+      await loadExamsList(gid, true);
+    } catch (e) {
+      setManageMsg("操作失败：" + (e.message || "网络异常"));
     } finally {
-      setBusy(false);
+      setManageBusy(false);
     }
-  }
+  };
 
-  async function setStatus(st) {
-    setErr("");
-    setMsg("");
-    setBusy(true);
-    try {
-      const d = await post({ action: "save", id: editing.id, status: st });
-      if (!d.ok) return setErr(d.error || "操作失败");
-      setEditing(d.exam);
-      setMsg(st === "open" ? "已开放，家长端现在能看到这场考试" : "已更新");
-      await loadExams(gid);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const paperKey = selectedSchool && examId ? `${examId}|${selectedSchool}` : "";
+  const curPaperImgs = paperKey ? paperImgs[paperKey] : null;
+  const curPaperMeta = selectedSchool ? schoolPapers[selectedSchool] : null;
 
-  async function copyPrev() {
-    const prev = exams.filter((e) => e.id !== editing.id && e.sectionCount > 0)[0];
-    if (!prev) return setErr("这个分组还没有别的考试可以复制");
-    const d = await get("view=one&id=" + encodeURIComponent(prev.id));
-    if (!d.ok) return setErr(d.error || "读取失败");
-    const p = d.exam.paper;
-    setPaperTitle(p.title || "");
-    setTotalScore(String(p.totalScore));
-    setRows(
-      p.sections.map((s) => ({
-        key: "c" + ++rowSeq,
-        label: s.label,
-        fullScore: String(s.fullScore),
-        level: s.level,
-        name: s.name || "",
-      }))
-    );
-    setMsg("已复制「" + d.exam.name + "」的卷子结构，改完记得保存");
-  }
-
-  if (loading) return <div style={{ padding: 30, color: C.muted, fontSize: 13 }}>读取分组…</div>;
-
-  // ── 编辑卷子结构 ──
-  if (mode === "edit" && editing) {
-    return (
-      <div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-          <button onClick={() => { setMode("list"); setErr(""); setMsg(""); }} style={S.btnGhost}>‹ 返回考试列表</button>
-          <div style={{ fontSize: 15, fontWeight: 600, color: C.dark }}>{editing.name}</div>
-          <span style={{ fontSize: 11, padding: "2px 9px", borderRadius: 10, background: editing.status === "open" ? C.goodBg : C.soft, color: editing.status === "open" ? C.good : C.dim, border: "1px solid " + C.border }}>
-            {STATUS_TEXT[editing.status]}
-          </span>
-        </div>
-
-        {err && <div style={{ background: C.dangerBg, border: "1px solid #f0a0a0", borderRadius: 9, padding: "9px 12px", color: C.danger, fontSize: 12.5, marginBottom: 12, lineHeight: 1.7 }}>{err}</div>}
-        {msg && <div style={{ background: C.goodBg, border: "1px solid #a0d0a0", borderRadius: 9, padding: "9px 12px", color: C.good, fontSize: 12.5, marginBottom: 12 }}>{msg}</div>}
-
-        <div style={S.card}>
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12, marginBottom: 14 }}>
-            <div>
-              <div style={S.label}>卷子名称（家长会看到）</div>
-              <input value={paperTitle} onChange={(e) => setPaperTitle(e.target.value)} placeholder="如：七年级数学素质拓展训练" style={S.input} />
-            </div>
-            <div>
-              <div style={S.label}>卷子总分</div>
-              <input value={totalScore} onChange={(e) => setTotalScore(e.target.value)} placeholder="120" inputMode="decimal" style={S.input} />
-            </div>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
-            <div style={{ fontSize: 12.5, color: C.muted }}>
-              各大题满分合计 <b style={{ color: sumOk ? C.good : C.danger, fontSize: 14 }}>{sum}</b> 分
-              {totalScore !== "" && !sumOk && <span style={{ color: C.danger }}>　≠ 总分 {totalNum || 0}，先改到一致</span>}
-              {sumOk && <span style={{ color: C.good }}>　与总分一致 ✓</span>}
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handlePhotoUpload}
-                style={{ display: "none" }}
-              />
-              <button
-                onClick={() => photoInputRef.current?.click()}
-                disabled={parsingPhoto || busy}
-                style={{
-                  ...S.btn,
-                  background: C.accent,
-                  color: "#fff",
-                  padding: "6px 13px",
-                  fontSize: 12,
-                  cursor: (parsingPhoto || busy) ? "default" : "pointer",
-                  opacity: parsingPhoto ? 0.7 : 1,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                }}
-              >
-                {parsingPhoto ? "⏳ 正在识别试卷…" : "📸 传试卷照片自动拆题"}
-              </button>
-              <button onClick={copyPrev} disabled={parsingPhoto || busy} style={{ ...S.btnGhost, padding: "6px 12px", fontSize: 12 }}>从上一场复制</button>
-            </div>
-          </div>
-
-          <div style={{ fontSize: 11.5, color: C.dim, lineHeight: 1.7, marginBottom: 10 }}>{LEVEL_HINT}</div>
-
-          <div style={{ borderTop: "1px solid " + C.line, paddingTop: 10 }}>
-            {rows.map((r, i) => (
-              <div key={r.key} style={{ display: "grid", gridTemplateColumns: "1.5fr 62px 1.6fr 26px", gap: 8, alignItems: "center", marginBottom: 8 }}>
-                <input value={r.label} onChange={(e) => updateRow(i, { label: e.target.value })} placeholder="大题名称，如 单选题 1-12" style={{ ...S.input, padding: "7px 9px", fontSize: 12.5 }} />
-                <input value={r.fullScore} onChange={(e) => updateRow(i, { fullScore: e.target.value })} placeholder="满分" inputMode="decimal" style={{ ...S.input, padding: "7px 6px", fontSize: 12.5, textAlign: "center" }} />
-                <div style={{ display: "flex", gap: 4 }}>
-                  {LEVELS.map(([k, txt, fg, bg]) => (
-                    <button
-                      key={k}
-                      onClick={() => updateRow(i, { level: k })}
-                      style={{
-                        flex: 1,
-                        padding: "6px 0",
-                        fontSize: 11,
-                        borderRadius: 7,
-                        cursor: "pointer",
-                        fontFamily: "inherit",
-                        border: "1px solid " + (r.level === k ? fg : C.border),
-                        background: r.level === k ? bg : "#fff",
-                        color: r.level === k ? fg : C.dim,
-                        fontWeight: r.level === k ? 600 : 400,
-                      }}
-                    >
-                      {txt}
-                    </button>
-                  ))}
-                </div>
-                <button onClick={() => removeRow(i)} title="删掉这一行" style={{ background: "transparent", border: "none", color: C.dim, cursor: "pointer", fontSize: 15, padding: 0 }}>×</button>
-                <div style={{ gridColumn: "1 / 4", marginTop: -4 }}>
-                  <input value={r.name || ""} onChange={(e) => updateRow(i, { name: e.target.value })} placeholder="考的是什么（家长看得懂的话），如 有理数混合运算" style={{ ...S.input, padding: "6px 9px", fontSize: 12, color: C.muted, borderStyle: "dashed" }} />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
-            <button onClick={() => setRows((p) => [...p, newRow()])} style={{ ...S.btnGhost, padding: "7px 14px", fontSize: 12.5 }}>+ 加一个大题</button>
-            <button onClick={savePaper} disabled={busy || !sumOk} style={{ ...S.btn, opacity: busy || !sumOk ? 0.5 : 1, cursor: busy || !sumOk ? "default" : "pointer" }}>
-              {busy ? "保存中…" : "保存卷子结构"}
-            </button>
-          </div>
-        </div>
-
-        <div style={{ ...S.card, background: C.soft }}>
-          <div style={{ fontSize: 12.5, color: C.muted, lineHeight: 1.9, marginBottom: 10 }}>
-            卷子结构填完整后点「开放给家长」，家长端才会出现这场考试。开放之后还能改结构，但已经提交的答卷不会自动重算——结构错了要先改对，再通知家长重传。
-          </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {editing.status === "draft" && (
-              <button onClick={() => setStatus("open")} disabled={busy || !sumOk} style={{ ...S.btn, background: sumOk ? C.good : C.dim, opacity: busy ? 0.5 : 1 }}>开放给家长</button>
-            )}
-            {editing.status === "open" && (
-              <button onClick={() => setStatus("closed")} disabled={busy} style={{ ...S.btnGhost }}>结束这场考试</button>
-            )}
-            {editing.status === "closed" && (
-              <button onClick={() => setStatus("open")} disabled={busy} style={{ ...S.btn, background: C.good }}>重新开放</button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ── 考试列表 ──
   return (
     <div>
-      {err && <div style={{ background: C.dangerBg, border: "1px solid #f0a0a0", borderRadius: 9, padding: "9px 12px", color: C.danger, fontSize: 12.5, marginBottom: 12 }}>{err}</div>}
-
-      <div style={S.card}>
-        <div style={{ ...S.label, fontSize: 11.5, marginBottom: 8 }}>先选一个班</div>
-        {groups.length === 0 ? (
-          <div style={{ fontSize: 12.5, color: C.danger, lineHeight: 1.9 }}>
-            还没有分组。请先去「学生名单」页签建一个分组、把名字导进去，再回来建考试。
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+      {/* 顶部筛选条 */}
+      <div style={{ background: C.card, border: "1px solid " + C.line, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <select
+            value={gid}
+            onChange={(e) => setGid(e.target.value)}
+            style={{ flex: 1, minWidth: 140, padding: "9px 10px", fontSize: 13, fontFamily: "inherit", color: C.dark, background: C.soft, border: "1px solid " + C.line, borderRadius: 9, outline: "none" }}
+          >
             {groups.map((g) => (
-              <button
-                key={g.gid}
-                onClick={() => setGid(g.gid)}
-                style={{
-                  padding: "7px 13px",
-                  borderRadius: 18,
-                  fontSize: 12.5,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  border: "1px solid " + (gid === g.gid ? C.accent : C.border),
-                  background: gid === g.gid ? "#fef3dc" : "#fff",
-                  color: gid === g.gid ? "#8a5a10" : C.muted,
-                  fontWeight: gid === g.gid ? 600 : 400,
-                }}
-              >
-                {g.grade ? g.grade + " · " : ""}{g.name}（{g.count || g.memberCount || 0}人）
-              </button>
+              <option key={g.gid} value={g.gid}>
+                {(g.grade ? g.grade + " · " : "") + g.name}
+              </option>
             ))}
+          </select>
+
+          <select
+            value={examId}
+            onChange={(e) => setExamId(e.target.value)}
+            style={{ flex: 1, minWidth: 140, padding: "9px 10px", fontSize: 13, fontFamily: "inherit", color: C.dark, background: C.soft, border: "1px solid " + C.line, borderRadius: 9, outline: "none" }}
+          >
+            {exams.length === 0 && <option value="">暂无考试</option>}
+            {exams.map((ex) => (
+              <option key={ex.id} value={ex.id}>
+                {ex.name}
+                {ex.date ? " · " + ex.date : ""}
+                {ex.status === "closed" ? "（已停）" : ""}
+              </option>
+            ))}
+          </select>
+
+          <button
+            onClick={() => loadBoard(gid, examId, true)}
+            style={{ background: C.soft, border: "1px solid " + C.line, color: "#7a6a4a", borderRadius: 9, padding: "9px 12px", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            🔄 刷新
+          </button>
+
+          <button
+            onClick={() => setShowManage((v) => !v)}
+            style={{
+              background: showManage ? C.dark : C.soft,
+              border: "1px solid " + (showManage ? C.dark : C.line),
+              color: showManage ? C.cream : "#7a6a4a",
+              borderRadius: 9,
+              padding: "9px 12px",
+              fontSize: 12.5,
+              cursor: "pointer",
+              fontFamily: "inherit",
+            }}
+          >
+            {showManage ? "返回看板" : "场次管理"}
+          </button>
+        </div>
+
+        {/* 概览条 */}
+        {!showManage && !loading && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginTop: 10, fontSize: 12.5, color: C.muted }}>
+            <div>
+              本场已收 <b style={{ color: C.dark }}>{students.length}</b> 名学生（共 {students.reduce((n, s) => n + (s.sheets?.length || 0), 0)} 份） · 涉及 <b style={{ color: C.dark }}>{schoolGroups.length}</b> 所学校
+            </div>
+            {missingMembers.length > 0 && (
+              <button
+                onClick={() => setShowMissing((v) => !v)}
+                style={{ background: "#fdf3dc", border: "1px solid #e8c870", color: "#8a5a10", borderRadius: 14, padding: "3px 10px", fontSize: 11.5, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                本班已建档未交 {missingMembers.length} 人 {showMissing ? "▲" : "▼"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {!showManage && showMissing && missingMembers.length > 0 && (
+          <div style={{ marginTop: 10, padding: "10px 12px", background: C.soft, border: "1px solid " + C.line, borderRadius: 10, fontSize: 12, color: "#6a5a3a", lineHeight: 1.9 }}>
+            <div style={{ fontSize: 11.5, color: C.dim, marginBottom: 4 }}>
+              以下为本班之前建过档、但「{curExam?.name || "本场"}」尚未传卡的学生：
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {missingMembers.map((m) => (
+                <span key={m.sid} style={{ background: "#fff", border: "1px solid " + C.line, borderRadius: 6, padding: "2px 8px", fontSize: 12, color: C.dark }}>
+                  {m.displayName || m.name}
+                </span>
+              ))}
+            </div>
           </div>
         )}
       </div>
 
-      {gid && (
-        <>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.dark }}>这个班的考试（{exams.length}）</div>
-          </div>
+      {err && (
+        <div style={{ background: C.dangerBg, border: "1px solid #f0a0a0", borderRadius: 10, padding: "10px 14px", color: C.danger, fontSize: 13, marginBottom: 12 }}>
+          ⚠ {err}
+        </div>
+      )}
 
-          {exams.length === 0 && (
-            <div style={{ ...S.card, textAlign: "center", color: C.dim, fontSize: 12.5, padding: "26px 16px" }}>
-              还没有考试。在下面新建一场。
+      {/* ════════ 场次管理视图 ════════ */}
+      {showManage ? (
+        <div style={{ background: C.card, border: "1px solid " + C.line, borderRadius: 12, padding: 16 }}>
+          <div style={{ fontSize: 14.5, fontWeight: 700, color: C.dark, marginBottom: 10 }}>
+            {(curGroup?.grade ? curGroup.grade + " · " : "") + (curGroup?.name || "")} 考试场次
+          </div>
+          {manageMsg && (
+            <div style={{ background: C.soft, border: "1px solid " + C.line, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, color: C.dark, marginBottom: 10 }}>
+              {manageMsg}
             </div>
           )}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="新增考试名，如：第三次月考"
+              style={{ flex: 2, minWidth: 160, padding: "8px 11px", border: "1px solid " + C.border, borderRadius: 8, fontSize: 13, fontFamily: "inherit", color: C.dark }}
+            />
+            <input
+              type="date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              style={{ flex: 1, minWidth: 130, padding: "8px 10px", border: "1px solid " + C.border, borderRadius: 8, fontSize: 13, fontFamily: "inherit", color: C.dark }}
+            />
+            <button
+              onClick={createExam}
+              disabled={manageBusy}
+              style={{ background: C.dark, color: C.cream, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}
+            >
+              + 新建场次
+            </button>
+          </div>
 
-          {exams.map((e) => (
-            <div key={e.id} style={{ ...S.card, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ flex: 1, minWidth: 180 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: C.dark, marginBottom: 3 }}>{e.name}</div>
-                <div style={{ fontSize: 11.5, color: C.dim }}>
-                  {e.date || "未填日期"} · {e.sectionCount ? e.sectionCount + " 个大题 · 满分 " + e.totalScore : "还没填卷子结构"}
+          {exams.map((ex) => (
+            <div
+              key={ex.id}
+              style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 0", borderTop: "1px solid " + C.line }}
+            >
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: C.dark }}>{ex.name}</div>
+                <div style={{ fontSize: 11.5, color: C.dim, marginTop: 2 }}>
+                  {ex.date ? ex.date + " · " : ""}状态：{STATUS_TEXT[ex.status] || "已开放"}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <span style={{ fontSize: 11, padding: "2px 9px", borderRadius: 10, background: e.status === "open" ? C.goodBg : C.soft, color: e.status === "open" ? C.good : C.dim, border: "1px solid " + C.border }}>
-                  {STATUS_TEXT[e.status]}
-                </span>
-                <button onClick={async () => { const d = await get("view=one&id=" + encodeURIComponent(e.id)); if (d.ok) openEdit(d.exam); else setErr(d.error || "读取失败"); }} style={{ ...S.btnGhost, padding: "6px 12px", fontSize: 12 }}>
-                  {e.sectionCount ? "编辑" : "填卷子结构"}
+              <button
+                onClick={() => toggleExamClosed(ex)}
+                disabled={manageBusy}
+                style={{ background: C.soft, border: "1px solid " + C.line, color: "#6a5a3a", borderRadius: 8, padding: "6px 12px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                {ex.status === "closed" ? "恢复上传" : "停用上传"}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : loading ? (
+        <div style={{ textAlign: "center", padding: "36px 16px", color: C.muted, fontSize: 13 }}>正在加载考情…</div>
+      ) : selectedSchool && activeSchoolGroup ? (
+        /* ════════ 同校集中看卡视图 ════════ */
+        <div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+            <button
+              onClick={() => {
+                setSelectedSchool("");
+                setOpenSid("");
+              }}
+              style={{ background: C.card, border: "1px solid " + C.line, color: C.dark, borderRadius: 9, padding: "7px 13px", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 }}
+            >
+              ← 返回各校总览
+            </button>
+            <div style={{ fontSize: 14, fontWeight: 700, color: C.dark }}>
+              {selectedSchool}（{activeSchoolGroup.students.length} 人）
+            </div>
+          </div>
+
+          {/* 该校原卷照片区 */}
+          <div style={{ background: C.card, border: "1px solid " + C.line, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: C.dark }}>
+                  📖 {selectedSchool}原卷照片
+                  {curPaperMeta?.count ? (
+                    <span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 500, color: C.good }}>已存 {curPaperMeta.count} 页</span>
+                  ) : (
+                    <span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 400, color: C.dim }}>未上传（可选）</span>
+                  )}
+                </div>
+                <div style={{ fontSize: 11.5, color: C.dim, marginTop: 2 }}>
+                  传一份该校空白或批改原卷，看同校学生答题卡时可随时点开对照。
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  onClick={() => paperInputRef.current?.click()}
+                  disabled={paperBusy}
+                  style={{ background: C.accent, border: "none", color: "#3a2a10", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, cursor: paperBusy ? "default" : "pointer", fontFamily: "inherit" }}
+                >
+                  {paperBusy ? "处理中…" : curPaperMeta?.count ? "🔄 替换原卷" : "📷 上传原卷"}
                 </button>
+                {curPaperMeta?.count > 0 && (
+                  <button
+                    onClick={handleDeleteSchoolPaper}
+                    disabled={paperBusy}
+                    style={{ background: "transparent", border: "1px solid #e0a0a0", color: C.danger, borderRadius: 8, padding: "7px 10px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    删除
+                  </button>
+                )}
+              </div>
+              <input
+                ref={paperInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: "none" }}
+                onChange={handleUploadSchoolPaper}
+              />
+            </div>
+
+            {paperMsg && (
+              <div style={{ marginTop: 8, fontSize: 12, color: paperMsg.includes("失败") ? C.danger : C.good }}>
+                {paperMsg}
+              </div>
+            )}
+
+            {Array.isArray(curPaperImgs) && curPaperImgs.length > 0 && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 8, marginTop: 10 }}>
+                {curPaperImgs.map((im, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => openSchoolPaperViewer(idx)}
+                    style={{ padding: 0, border: "1px solid " + C.line, borderRadius: 8, overflow: "hidden", background: C.soft, cursor: "zoom-in", position: "relative" }}
+                  >
+                    <img src={im.dataUrl} alt={`原卷第${idx + 1}页`} style={{ width: "100%", height: 104, objectFit: "cover", display: "block" }} />
+                    <span style={{ position: "absolute", left: 4, top: 4, background: "rgba(42,34,24,0.72)", color: C.cream, fontSize: 10, padding: "2px 5px", borderRadius: 4 }}>
+                      原卷 {idx + 1}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 该校学生列表 */}
+          {activeSchoolGroup.students.map((stu) => {
+            const isOpen = openSid === stu.sid;
+            const scEntry = scores[stu.sid + "|" + examId];
+            const hasScore = scEntry && scEntry.score !== undefined && scEntry.score !== null && scEntry.score !== "";
+            const pageSum = (stu.sheets || []).reduce((n, sh) => n + (sh.imageCount || 0), 0);
+
+            return (
+              <div
+                key={stu.sid}
+                style={{ background: C.card, border: "1px solid " + (isOpen ? C.accent : C.line), borderRadius: 12, marginBottom: 10, overflow: "hidden" }}
+              >
+                <div
+                  onClick={() => toggleStudent(stu)}
+                  style={{ padding: "12px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, cursor: "pointer", background: isOpen ? C.cream : C.card }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 14.5, fontWeight: 700, color: C.dark }}>{stu.name}</span>
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          editStudentScore(stu);
+                        }}
+                        title="点击录入或修改分数"
+                        style={{
+                          background: hasScore ? C.goodBg : C.soft,
+                          border: "1px solid " + (hasScore ? "#a8d0a8" : C.line),
+                          color: hasScore ? C.good : C.dim,
+                          borderRadius: 6,
+                          padding: "1px 8px",
+                          fontSize: 11.5,
+                          fontWeight: hasScore ? 700 : 400,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {hasScore ? `${scEntry.score} 分 ✎` : "+ 填分数"}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: C.dim, marginTop: 3 }}>
+                      共 {pageSum} 页 · {fmtShortTime(stu.lastAt)}
+                    </div>
+                  </div>
+                  <span style={{ fontSize: 12, color: C.muted, flexShrink: 0 }}>{isOpen ? "收起 ▲" : "看答题卡 ▼"}</span>
+                </div>
+
+                {isOpen && (
+                  <div style={{ padding: "10px 14px 14px", borderTop: "1px solid " + C.line, background: "#fffdf8" }}>
+                    {curPaperMeta?.count > 0 && (
+                      <div style={{ marginBottom: 10 }}>
+                        <button
+                          onClick={() => openSchoolPaperViewer(0)}
+                          style={{ background: C.soft, border: "1px solid " + C.line, color: C.dark, borderRadius: 8, padding: "6px 12px", fontSize: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 }}
+                        >
+                          📖 对照{selectedSchool}原卷（{curPaperMeta.count} 页）
+                        </button>
+                      </div>
+                    )}
+
+                    {(stu.sheets || []).map((sh, sIdx) => {
+                      const data = sheetImgs[sh.id];
+                      const busy = imgBusy === sh.id && !data;
+                      const isPdf = Array.isArray(data) && data.some((im) => im.mediaType === "application/pdf");
+
+                      return (
+                        <div key={sh.id} style={{ marginTop: sIdx > 0 ? 12 : 0 }}>
+                          {stu.sheets.length > 1 && (
+                            <div style={{ fontSize: 11.5, color: C.dim, marginBottom: 6 }}>
+                              第 {sIdx + 1} 次提交（{fmtShortTime(sh.createdAt)}）{sh.note ? " · 备注：" + sh.note : ""}
+                            </div>
+                          )}
+                          {busy ? (
+                            <div style={{ fontSize: 12.5, color: C.dim, padding: "10px 0" }}>正在并发拉取原图…</div>
+                          ) : data?.error ? (
+                            <div style={{ fontSize: 12.5, color: C.danger }}>⚠ {data.error}</div>
+                          ) : Array.isArray(data) && isPdf ? (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                              {data.map((im, i) => (
+                                <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: C.soft, border: "1px solid " + C.line, borderRadius: 8, padding: "8px 12px" }}>
+                                  <span style={{ fontSize: 12.5, color: C.dark }}>
+                                    {im.mediaType === "application/pdf" ? `PDF 原卷（第 ${i + 1} 份）` : `图片第 ${i + 1} 页`}
+                                  </span>
+                                  <a
+                                    href={im.mediaType === "application/pdf" ? im.blobUrl : im.dataUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ background: C.dark, color: C.cream, borderRadius: 7, padding: "5px 12px", fontSize: 12, textDecoration: "none" }}
+                                  >
+                                    打开查看
+                                  </a>
+                                </div>
+                              ))}
+                            </div>
+                          ) : Array.isArray(data) ? (
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 8 }}>
+                              {data.map((im, i) => (
+                                <button
+                                  key={i}
+                                  onClick={() =>
+                                    setViewer({
+                                      items: data.map((x, k) => ({
+                                        dataUrl: x.dataUrl,
+                                        label: `${stu.name} · 第 ${k + 1} 页`,
+                                      })),
+                                      index: i,
+                                      title: `${selectedSchool} · ${stu.name}`,
+                                    })
+                                  }
+                                  style={{ padding: 0, border: "1px solid " + C.line, borderRadius: 9, overflow: "hidden", background: C.soft, cursor: "zoom-in", position: "relative" }}
+                                >
+                                  <img src={im.dataUrl} alt={`第${i + 1}页`} style={{ width: "100%", height: 128, objectFit: "contain", display: "block" }} />
+                                  <span style={{ position: "absolute", left: 4, top: 4, background: "rgba(42,34,24,0.72)", color: C.cream, fontSize: 10, padding: "2px 5px", borderRadius: 4 }}>
+                                    第 {i + 1} 页
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : schoolGroups.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "40px 20px", color: C.muted, background: C.soft, borderRadius: 12, border: "1px dashed #c8b898", fontSize: 13.5 }}>
+          「{curExam?.name || "本场考试"}」目前还没有收到答题卡
+        </div>
+      ) : (
+        /* ════════ 各校考情总览卡片 ════════ */
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {schoolGroups.map((sg) => (
+            <div
+              key={sg.school}
+              onClick={() => setSelectedSchool(sg.school)}
+              style={{ background: C.card, border: "1px solid " + C.line, borderRadius: 12, padding: "14px 16px", cursor: "pointer" }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontSize: 15, fontWeight: 700, color: C.dark }}>{sg.school}</span>
+                  <span style={{ background: C.dark, color: C.cream, borderRadius: 12, padding: "1px 9px", fontSize: 11.5, fontWeight: 600 }}>
+                    {sg.students.length} 人
+                  </span>
+                  {sg.paper?.count > 0 && (
+                    <span style={{ background: C.goodBg, border: "1px solid #a8d0a8", color: C.good, borderRadius: 6, padding: "1px 7px", fontSize: 11 }}>
+                      已挂原卷 {sg.paper.count} 页
+                    </span>
+                  )}
+                </div>
+                <span style={{ fontSize: 12, color: C.accent, fontWeight: 600, flexShrink: 0 }}>集中看卡 ›</span>
+              </div>
+
+              <div style={{ fontSize: 12, color: C.muted, marginTop: 6 }}>
+                共 {sg.totalSheets} 份答题卡
+                {sg.scoredCount > 0
+                  ? ` · 已填分 ${sg.scoredCount} 人（${sg.minScore === sg.maxScore ? sg.minScore + " 分" : sg.minScore + " ~ " + sg.maxScore + " 分"}）`
+                  : " · 暂未填分数"}
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 9 }}>
+                {sg.students.map((stu) => {
+                  const sc = scores[stu.sid + "|" + examId]?.score;
+                  return (
+                    <span
+                      key={stu.sid}
+                      style={{ background: C.soft, border: "1px solid " + C.line, borderRadius: 7, padding: "3px 8px", fontSize: 12, color: C.dark }}
+                    >
+                      {stu.name}
+                      {sc !== undefined && sc !== null && sc !== "" ? (
+                        <span style={{ color: C.good, fontWeight: 600, marginLeft: 4 }}>{sc}</span>
+                      ) : null}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           ))}
+        </div>
+      )}
 
-          <div style={{ ...S.card, background: C.soft, marginTop: 14 }}>
-            <div style={{ ...S.label, fontSize: 11.5, marginBottom: 8 }}>新建一场考试</div>
-            <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr auto", gap: 10, alignItems: "end" }}>
-              <div>
-                <div style={S.label}>考试名称</div>
-                <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="如：期中考试" style={S.input} />
-              </div>
-              <div>
-                <div style={S.label}>考试日期</div>
-                <input value={newDate} onChange={(e) => setNewDate(e.target.value)} type="date" style={S.input} />
-              </div>
-              <button onClick={createExam} disabled={busy} style={{ ...S.btn, opacity: busy ? 0.5 : 1 }}>{busy ? "…" : "新建"}</button>
-            </div>
-          </div>
-        </>
+      {viewer && (
+        <SheetImageViewer
+          items={viewer.items}
+          index={viewer.index}
+          title={viewer.title}
+          onClose={() => setViewer(null)}
+        />
       )}
     </div>
   );

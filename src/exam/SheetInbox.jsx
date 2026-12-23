@@ -426,35 +426,52 @@ async function fetchAnalyses(ids, password) {
   return d.analyses || {};
 }
 
+// 模块级内存缓存：切页签回来秒开，点「刷新」或增删改时自动失效。
+const INBOX_CACHE = new Map();
+const IMG_CACHE = new Map();
+let CATALOG_CACHE = null;
+
 export default function SheetInbox({ password }) {
-  const [catalog, setCatalog] = useState([]);
+  const initHit = INBOX_CACHE.get("student||");
+  const [catalog, setCatalog] = useState(() => CATALOG_CACHE || []);
   const [gid, setGid] = useState("");
   const [exams, setExams] = useState([]);
   const [examId, setExamId] = useState("");
   const [mode, setMode] = useState("student"); // student | sheet
-  const [students, setStudents] = useState([]); // 按人的聚合
+  const [students, setStudents] = useState(() => initHit?.students || []); // 按人的聚合
   const [sheets, setSheets] = useState([]); // 逐份
-  const [stats, setStats] = useState({ count: 0, students: 0 });
+  const [stats, setStats] = useState(() => initHit?.stats || { count: 0, students: 0 });
   const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initHit);
   const [err, setErr] = useState("");
 
   const [openId, setOpenId] = useState(""); // 展开的某一份（两个视角共用）
   const [openSid, setOpenSid] = useState(""); // 按学生视角里展开的那个学生
   const [showUpload, setShowUpload] = useState(false);
-  const [imgs, setImgs] = useState({}); // id -> [{dataUrl}] 或 {error}
-  const [scores, setScores] = useState({}); // sid|examId -> { score, source }
+  const [imgs, setImgs] = useState(() => Object.fromEntries(IMG_CACHE.entries())); // id -> [{dataUrl}] 或 {error}
+  const [scores, setScores] = useState(() => initHit?.scores || {}); // sid|examId -> { score, source }
   const [imgBusy, setImgBusy] = useState("");
   // 全屏看图器：{ sheetId, index, title }。只在纯图片的答题卡上打开，
   // 含 PDF 的走原来的「打开」按钮，不进来。
   const [viewer, setViewer] = useState(null);
-  const [analyses, setAnalyses] = useState({}); // sheet id -> AI 分析状态/报告
+  const [analyses, setAnalyses] = useState(() => initHit?.analyses || {}); // sheet id -> AI 分析状态/报告
   const [rerunBusy, setRerunBusy] = useState("");
 
-  const load = async (filterGid, wantMode, filterExam) => {
+  const load = async (filterGid, wantMode, filterExam, force = false) => {
     const m = wantMode || mode;
     const fg = filterGid === undefined ? gid : filterGid;
     const fe = filterExam === undefined ? examId : filterExam;
+    const cacheKey = `${m}|${fg}|${fe}`;
+    const hit = !force ? INBOX_CACHE.get(cacheKey) : null;
+    if (hit) {
+      if (m === "student") setStudents(hit.students || []);
+      else setSheets(hit.sheets || []);
+      setStats(hit.stats || { count: 0, students: 0 });
+      if (hit.analyses) setAnalyses((cur) => ({ ...cur, ...hit.analyses }));
+      if (hit.scores) setScores((cur) => ({ ...cur, ...hit.scores }));
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setErr("");
     try {
@@ -463,45 +480,64 @@ export default function SheetInbox({ password }) {
       const r = await fetch(`/api/answer-sheets?view=${view}` + q + "&password=" + encodeURIComponent(password));
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d?.error || "读取失败");
-      if (m === "student") {
-        setStudents(Array.isArray(d.students) ? d.students : []);
-      } else {
-        setSheets(Array.isArray(d.sheets) ? d.sheets : []);
+      const nextStudents = m === "student" && Array.isArray(d.students) ? d.students : [];
+      const nextSheets = m !== "student" && Array.isArray(d.sheets) ? d.sheets : [];
+      const nextStats = d.stats || { count: 0, students: 0 };
+      if (m === "student") setStudents(nextStudents);
+      else setSheets(nextSheets);
+      setStats(nextStats);
+
+      // 后端已通过单次 Redis pipeline 打包返回 analyses 和 scores；
+      // 若命中旧版接口未带这两个字段，再并发兜底拉取，绝不阻塞列表首屏渲染。
+      const hasBundledAna = d.analyses && typeof d.analyses === "object";
+      const hasBundledScores = d.scores && typeof d.scores === "object";
+      if (hasBundledAna) setAnalyses((cur) => ({ ...cur, ...d.analyses }));
+      if (hasBundledScores) setScores(d.scores);
+
+      INBOX_CACHE.set(cacheKey, {
+        students: nextStudents,
+        sheets: nextSheets,
+        stats: nextStats,
+        analyses: hasBundledAna ? d.analyses : null,
+        scores: hasBundledScores ? d.scores : null,
+      });
+
+      setLoading(false);
+
+      if (!hasBundledAna || !hasBundledScores) {
+        const rows = m === "student"
+          ? nextStudents.flatMap((stu) => stu.sheets || [])
+          : nextSheets;
+        const tasks = [];
+        if (!hasBundledAna) {
+          tasks.push(
+            fetchAnalyses(rows.map((x) => x.id), password)
+              .then((amap) => setAnalyses((cur) => ({ ...cur, ...amap })))
+              .catch(() => {})
+          );
+        }
+        if (!hasBundledScores) {
+          const examIds = [...new Set(rows.map((x) => x.examId).filter(Boolean))];
+          tasks.push(
+            Promise.all(
+              examIds.map(async (id) => {
+                const sr = await fetch(`/api/scores?view=exam&examId=${encodeURIComponent(id)}&password=` + encodeURIComponent(password));
+                const sd = await sr.json().catch(() => ({}));
+                return sr.ok && Array.isArray(sd.scores) ? sd.scores : [];
+              })
+            )
+              .then((got) => {
+                const map = {};
+                got.flat().forEach((x) => {
+                  map[x.sid + "|" + x.examId] = { score: x.score, source: x.source || "parent" };
+                });
+                setScores(map);
+              })
+              .catch(() => {})
+          );
+        }
+        await Promise.all(tasks);
       }
-      setStats(d.stats || { count: 0, students: 0 });
-
-      // AI 报告另存一份，不混进 sheet meta。按学生视角要把每人名下的历次摊平。
-      const rows = m === "student"
-        ? (Array.isArray(d.students) ? d.students : []).flatMap((stu) => stu.sheets || [])
-        : (Array.isArray(d.sheets) ? d.sheets : []);
-      try {
-        const amap = await fetchAnalyses(rows.map((x) => x.id), password);
-        setAnalyses((cur) => ({ ...cur, ...amap }));
-      } catch (_) {}
-
-      // 分数不混在答题卡列表里：一场可能传三页，分只有一条。
-      //
-      // 后端 ?view=exam 只认单个 examId，一次只回一场的分。以前这里图省事
-      // 只在「选了某一场」时才带 examId，没选就发了个不带参数的请求，
-      // 后端 400 回来，scores 永远是空 —— 列表上就一个分都看不到，
-      // 只能点开卷子自己找。现在按当前列表里出现的考试去重后并发取，
-      // 有几场就几个请求（通常 1-3 个），再合成一张 sid|examId 表。
-      try {
-        const examIds = [...new Set(rows.map((x) => x.examId).filter(Boolean))];
-        const got = await Promise.all(examIds.map(async (id) => {
-          const sr = await fetch(`/api/scores?view=exam&examId=${encodeURIComponent(id)}&password=` + encodeURIComponent(password));
-          const sd = await sr.json().catch(() => ({}));
-          return sr.ok && Array.isArray(sd.scores) ? sd.scores : [];
-        }));
-        const map = {};
-        got.flat().forEach((x) => {
-          map[x.sid + "|" + x.examId] = { score: x.score, source: x.source || "parent" };
-        });
-        setScores(map);
-      } catch (_) {}
-
-      // 卷面满分不另取一次：上面那个 exams 列表里已经带 totalScore 了，
-      // 直接用（见 examFull）。没配卷子结构就是 0，那就只显示分数，不猜满分。
     } catch (e) {
       setErr(e.message || "读取失败");
       setStudents([]);
@@ -513,14 +549,19 @@ export default function SheetInbox({ password }) {
   };
 
   useEffect(() => {
-    (async () => {
-      try {
-        const r = await fetch("/api/roster?view=catalog");
-        const d = await r.json().catch(() => ({}));
-        if (r.ok && Array.isArray(d.schools)) setCatalog(d.schools);
-      } catch (_) {}
-    })();
-    load("", "student");
+    if (!CATALOG_CACHE) {
+      (async () => {
+        try {
+          const r = await fetch("/api/roster?view=catalog");
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && Array.isArray(d.schools)) {
+            CATALOG_CACHE = d.schools;
+            setCatalog(d.schools);
+          }
+        } catch (_) {}
+      })();
+    }
+    load("", "student", "", false);
   }, []);
 
   // 选了班级就顺带读这个班的名单和考试列表：
@@ -606,21 +647,27 @@ export default function SheetInbox({ password }) {
     }
     setOpenId(s.id);
     if (imgs[s.id]) return;
+    if (IMG_CACHE.has(s.id)) {
+      setImgs((cur) => ({ ...cur, [s.id]: IMG_CACHE.get(s.id) }));
+      return;
+    }
     setImgBusy(s.id);
-    const out = [];
     try {
-      for (let n = 0; n < (s.imageCount || 0); n++) {
-        const r = await fetch(
-          "/api/answer-sheets?view=img&id=" + encodeURIComponent(s.id) + "&n=" + n + "&password=" + encodeURIComponent(password)
-        );
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d?.error || "取图失败");
-        if (d.mediaType === "application/pdf") {
-          out.push({ mediaType: d.mediaType, blobUrl: b64ToBlobUrl(d.data, d.mediaType) });
-        } else {
-          out.push({ mediaType: d.mediaType, dataUrl: `data:${d.mediaType || "image/jpeg"};base64,${d.data}` });
-        }
-      }
+      const count = s.imageCount || 0;
+      const out = await Promise.all(
+        Array.from({ length: count }, async (_, n) => {
+          const r = await fetch(
+            "/api/answer-sheets?view=img&id=" + encodeURIComponent(s.id) + "&n=" + n + "&password=" + encodeURIComponent(password)
+          );
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error || "取图失败");
+          if (d.mediaType === "application/pdf") {
+            return { mediaType: d.mediaType, blobUrl: b64ToBlobUrl(d.data, d.mediaType) };
+          }
+          return { mediaType: d.mediaType, dataUrl: `data:${d.mediaType || "image/jpeg"};base64,${d.data}` };
+        })
+      );
+      IMG_CACHE.set(s.id, out);
       setImgs((cur) => ({ ...cur, [s.id]: out }));
     } catch (e) {
       setImgs((cur) => ({ ...cur, [s.id]: { error: e.message || "取图失败" } }));
@@ -661,6 +708,8 @@ export default function SheetInbox({ password }) {
       );
 
       if (openId === s.id) setOpenId("");
+      IMG_CACHE.delete(s.id);
+      INBOX_CACHE.clear();
       setImgs((cur) => {
         const next = { ...cur };
         delete next[s.id];
@@ -684,6 +733,7 @@ export default function SheetInbox({ password }) {
       // 老师改过就记成 teacher，徽标上不再写「家长填」——
       // 改完还写着家长填，下次自己都分不清这个数是谁给的。
       setScores((cur) => ({ ...cur, [sid + "|" + examId]: { score: value, source: "teacher" } }));
+      INBOX_CACHE.clear();
     } catch (e) {
       alert("改分失败：" + (e.message || "网络问题"));
     }
@@ -708,7 +758,8 @@ export default function SheetInbox({ password }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d?.error || "改挂失败");
       // 保持当前筛选条件刷新：挪走的就会从当前视图消失，这是对的
-      await load(gid, mode);
+      INBOX_CACHE.clear();
+      await load(gid, mode, examId, true);
     } catch (err2) {
       alert("改挂失败：" + (err2.message || "网络问题"));
     }
@@ -816,7 +867,7 @@ export default function SheetInbox({ password }) {
             {showUpload ? "收起" : "＋ 我自己补传"}
           </button>
           <button
-            onClick={() => load(gid)}
+            onClick={() => load(gid, mode, examId, true)}
             style={{ background: C.soft, border: "1px solid " + C.line, color: "#7a6a4a", borderRadius: 9, padding: "9px 14px", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}
           >
             🔄 刷新

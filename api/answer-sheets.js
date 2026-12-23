@@ -62,6 +62,105 @@ async function loadMany(ids) {
     .filter(Boolean);
 }
 
+function hashPairs(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    const out = [];
+    for (let i = 0; i + 1 < raw.length; i += 2) out.push([String(raw[i]), raw[i + 1]]);
+    return out;
+  }
+  return Object.keys(raw).map((k) => [k, raw[k]]);
+}
+
+function publicAnalysisView(a) {
+  if (!a) return null;
+  return {
+    id: a.id,
+    status: a.status || "pending",
+    ok: !!a.ok,
+    error: a.error || "",
+    createdAt: a.createdAt || "",
+    updatedAt: a.updatedAt || "",
+    paperTitle: a.paperTitle || "",
+    totalScore: a.totalScore || 0,
+    score: a.score || null,
+    rows: a.rows || [],
+    groups: a.groups || null,
+    lost: a.lost || null,
+    worst: a.worst || null,
+    check: a.check || null,
+    levelNames: a.levelNames || null,
+    sourceImages: a.sourceImages || 0,
+    analyzedFirstOnly: !!a.analyzedFirstOnly,
+  };
+}
+
+// 一次 pipeline 并行取齐：AI 分析状态 + 家长/老师填报分数 + 学生最新学校
+// 把原本前端 3 轮跨函数串行瀑布压成 1 次后端往返，大幅缩短首屏等待。
+async function loadBundledExtras(sheets) {
+  const analyses = {};
+  const scores = {};
+  const stuSchools = {};
+  if (!sheets || sheets.length === 0) return { analyses, scores, stuSchools };
+
+  const sheetIds = [...new Set(sheets.map((s) => s.id).filter(Boolean))].slice(0, 120);
+  const examIds = [...new Set(sheets.map((s) => s.examId).filter(Boolean))];
+  const sids = [...new Set(sheets.map((s) => s.sid).filter(Boolean))];
+
+  const cmds = [];
+  let anaIdx = -1;
+  if (sheetIds.length > 0) {
+    anaIdx = cmds.length;
+    cmds.push(["MGET", ...sheetIds.map((id) => K.analysis(id))]);
+  }
+  const scoreIdxs = [];
+  examIds.forEach((eid) => {
+    scoreIdxs.push({ eid, idx: cmds.length });
+    cmds.push(["HGETALL", K.examScores(eid)]);
+  });
+  let stuIdx = -1;
+  if (sids.length > 0) {
+    stuIdx = cmds.length;
+    cmds.push(["HMGET", K.studentSum(), ...sids]);
+  }
+
+  try {
+    const res = await redisPipe(cmds);
+    if (anaIdx >= 0 && Array.isArray(res[anaIdx])) {
+      res[anaIdx].forEach((raw, i) => {
+        if (!raw) return;
+        try {
+          const parsed = JSON.parse(raw);
+          const v = publicAnalysisView(parsed);
+          if (v) analyses[sheetIds[i]] = v;
+        } catch (_) {}
+      });
+    }
+    scoreIdxs.forEach(({ eid, idx }) => {
+      hashPairs(res[idx]).forEach(([sid, raw]) => {
+        try {
+          const r = typeof raw === "string" ? JSON.parse(raw) : raw;
+          if (r && r.score !== undefined && r.score !== null) {
+            scores[sid + "|" + eid] = { score: r.score, source: r.source || "parent" };
+          }
+        } catch (_) {}
+      });
+    });
+    if (stuIdx >= 0 && Array.isArray(res[stuIdx])) {
+      res[stuIdx].forEach((raw, i) => {
+        if (!raw) return;
+        try {
+          const r = typeof raw === "string" ? JSON.parse(raw) : raw;
+          const sc = String(r?.school || "").trim();
+          if (sc && sc !== "未分学校") stuSchools[sids[i]] = sc;
+        } catch (_) {}
+      });
+    }
+  } catch (_) {}
+
+  return { analyses, scores, stuSchools };
+}
+
 // 列表里逐条显示用的字段（不含图片字节）
 function listView(s) {
   return {
@@ -177,13 +276,20 @@ export default async function handler(req, res) {
           ids = await redisCmd(["ZREVRANGE", K.sheetIdx(), "0", "199"]);
         }
         const sheets = await loadMany(ids || []);
+        const { analyses, scores, stuSchools } = await loadBundledExtras(sheets);
 
         // 按学生去重算「涉及几个学生」，比单纯数份数有用：
         // 一个孩子传了两页，不能算作两个人交过。
         const sids = new Set(sheets.map((s) => s.sid));
         return res.status(200).json({
           ok: true,
-          sheets: sheets.map(listView),
+          sheets: sheets.map((s) => {
+            const v = listView(s);
+            if (stuSchools[s.sid]) v.school = stuSchools[s.sid];
+            return v;
+          }),
+          analyses,
+          scores,
           stats: { count: sheets.length, students: sids.size },
         });
       }
@@ -210,6 +316,7 @@ export default async function handler(req, res) {
           ids = await redisCmd(["ZREVRANGE", K.sheetIdx(), "0", "499"]);
         }
         const sheets = await loadMany(ids || []);
+        const { analyses, scores, stuSchools } = await loadBundledExtras(sheets);
 
         const bySid = new Map();
         for (const s of sheets) {
@@ -217,12 +324,13 @@ export default async function handler(req, res) {
           // 早期数据可能没有 sid（点选名单那一版之前的），归不进去就跳过，
           // 逐份视图里还看得到，不至于丢。
           if (!sid) continue;
+          const realSchool = stuSchools[sid] || (s.school && s.school !== "未分学校" ? s.school : "");
           let g = bySid.get(sid);
           if (!g) {
             g = {
               sid,
               name: s.studentName || "",
-              school: s.school || "",
+              school: realSchool,
               groupName: s.groupName || "",
               gid: s.gid || "",
               count: 0,
@@ -231,6 +339,8 @@ export default async function handler(req, res) {
               sheets: []
             };
             bySid.set(sid, g);
+          } else if (!g.school && realSchool) {
+            g.school = realSchool;
           }
           g.count += 1;
           if ((s.createdAt || 0) >= g.lastAt) {
@@ -257,6 +367,8 @@ export default async function handler(req, res) {
         return res.status(200).json({
           ok: true,
           students: list,
+          analyses,
+          scores,
           stats: { students: list.length, count: sheets.length }
         });
       }

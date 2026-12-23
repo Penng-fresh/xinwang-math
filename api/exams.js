@@ -19,6 +19,20 @@ const STATUSES = ["draft", "open", "closed"];
 // 卷子结构里最多允许这么多大题。初一数学卷一般 8-12 个，给到 40 不会误伤，
 // 但能挡住"误把整页题目当结构提交"这种离谱输入。
 const MAX_SECTIONS = 40;
+const PAPER_CHUNK = 600_000;
+const PAPER_MAX_PAGES = 6;
+const PAPER_MAX_CHARS_EACH = 1_200_000;
+const PAPER_MAX_CHARS_TOTAL = 3_600_000;
+
+function hashPairs(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    const out = [];
+    for (let i = 0; i + 1 < raw.length; i += 2) out.push([String(raw[i]), raw[i + 1]]);
+    return out;
+  }
+  return Object.keys(raw).map((k) => [k, raw[k]]);
+}
 
 function groupExamsKey(gid) {
   // 跟建班时预置四次考试用的是同一个键，别在这里另写一份字符串
@@ -179,6 +193,39 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, exam: e });
       }
 
+      // 老师端：这场考试下各学校已上传的原卷照片元数据
+      if (q.view === "schoolPapers") {
+        if (!guardTeacher(req, res, q.password)) return;
+        const examId = String(q.examId || "");
+        if (!examId) return res.status(400).json({ error: "缺少 examId" });
+        const raw = await redisCmd(["HGETALL", K.examSchoolPapers(examId)]);
+        const papers = {};
+        hashPairs(raw).forEach(([school, val]) => {
+          try {
+            const parsed = typeof val === "string" ? JSON.parse(val) : val;
+            if (parsed && parsed.count > 0) papers[school] = parsed;
+          } catch (_) {}
+        });
+        return res.status(200).json({ ok: true, papers });
+      }
+
+      // 老师端：取某学校原卷的第 n 张照片
+      if (q.view === "schoolPaperImg") {
+        if (!guardTeacher(req, res, q.password)) return;
+        const examId = String(q.examId || "");
+        const school = String(q.school || "").trim();
+        const n = Number(q.n || 0);
+        if (!examId || !school) return res.status(400).json({ error: "缺少 examId 或 school" });
+        const metaRaw = await redisCmd(["HGET", K.examSchoolPapers(examId), school]);
+        let meta = null;
+        try { meta = metaRaw ? JSON.parse(metaRaw) : null; } catch (_) {}
+        const parts = await redisCmd(["LRANGE", K.examSchoolPaperImg(examId, school, n), "0", "-1"]);
+        const data = (parts || []).join("");
+        if (!data) return res.status(404).json({ error: "找不到这张原卷照片" });
+        const mediaType = (meta?.mediaTypes && meta.mediaTypes[n]) || "image/jpeg";
+        return res.status(200).json({ ok: true, mediaType, data });
+      }
+
       return res.status(400).json({ error: "不认识的查询" });
     }
 
@@ -319,6 +366,65 @@ export default async function handler(req, res) {
             })),
           },
         });
+      }
+
+      // 按学校保存原卷照片（挂在某场考试下，供集中看同校答题卡时随时对照）
+      if (action === "saveSchoolPaper") {
+        const examId = String(body.examId || "");
+        const school = String(body.school || "").trim().slice(0, 30);
+        const list = Array.isArray(body.images) ? body.images : [];
+        if (!examId || !school) return res.status(400).json({ error: "缺少考试或学校名称" });
+        if (list.length === 0) return res.status(400).json({ error: "请选择原卷照片" });
+        if (list.length > PAPER_MAX_PAGES) return res.status(400).json({ error: `原卷最多上传 ${PAPER_MAX_PAGES} 页` });
+
+        let totalChars = 0;
+        const mediaTypes = [];
+        const cmds = [];
+        // 清理旧页，避免页数变少时残留旧图
+        const oldRaw = await redisCmd(["HGET", K.examSchoolPapers(examId), school]);
+        let oldCount = 0;
+        try { oldCount = oldRaw ? Number(JSON.parse(oldRaw)?.count || 0) : 0; } catch (_) {}
+        for (let i = 0; i < Math.max(oldCount, list.length); i++) {
+          cmds.push(["DEL", K.examSchoolPaperImg(examId, school, i)]);
+        }
+
+        for (let i = 0; i < list.length; i++) {
+          const raw = String(list[i]?.data || "");
+          if (!raw) return res.status(400).json({ error: `第 ${i + 1} 张原卷照片为空` });
+          if (raw.length > PAPER_MAX_CHARS_EACH) {
+            return res.status(413).json({ error: `第 ${i + 1} 张原卷照片太大，请重新选择` });
+          }
+          totalChars += raw.length;
+          const mt = String(list[i]?.mediaType || "image/jpeg");
+          mediaTypes.push(mt.startsWith("image/") ? mt : "image/jpeg");
+          const chunks = [];
+          for (let p = 0; p < raw.length; p += PAPER_CHUNK) chunks.push(raw.slice(p, p + PAPER_CHUNK));
+          cmds.push(["RPUSH", K.examSchoolPaperImg(examId, school, i), ...chunks]);
+        }
+        if (totalChars > PAPER_MAX_CHARS_TOTAL) {
+          return res.status(413).json({ error: "原卷照片总体积过大，请减少张数或降低清晰度后重试" });
+        }
+
+        const meta = { school, count: list.length, mediaTypes, updatedAt: Date.now() };
+        cmds.push(["HSET", K.examSchoolPapers(examId), school, JSON.stringify(meta)]);
+        await redisPipe(cmds);
+        return res.status(200).json({ ok: true, paper: meta });
+      }
+
+      // 删除某学校已挂靠的原卷照片
+      if (action === "deleteSchoolPaper") {
+        const examId = String(body.examId || "");
+        const school = String(body.school || "").trim();
+        if (!examId || !school) return res.status(400).json({ error: "缺少考试或学校名称" });
+        const oldRaw = await redisCmd(["HGET", K.examSchoolPapers(examId), school]);
+        let oldCount = 0;
+        try { oldCount = oldRaw ? Number(JSON.parse(oldRaw)?.count || 0) : 0; } catch (_) {}
+        const cmds = [["HDEL", K.examSchoolPapers(examId), school]];
+        for (let i = 0; i < oldCount; i++) {
+          cmds.push(["DEL", K.examSchoolPaperImg(examId, school, i)]);
+        }
+        await redisPipe(cmds);
+        return res.status(200).json({ ok: true });
       }
 
       return res.status(400).json({ error: "不认识的 action" });
