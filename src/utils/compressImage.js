@@ -298,11 +298,11 @@ export async function autoOrientImageItems(items, { onProgress, quality = 0.78 }
     const thumbs = [];
     for (const it of items) {
       const src = it.preview || it.dataUrl || `data:${it.mediaType || "image/jpeg"};base64,${it.data}`;
-      const b64 = await makeOrientationThumb(src, 480);
+      const b64 = await makeOrientationThumb(src, 360);
       thumbs.push({ data: b64, mediaType: "image/jpeg" });
     }
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 18000);
+    const timer = setTimeout(() => ctl.abort(), 25000);
     let rotations = [];
     try {
       const r = await fetch("/api/analysis", {

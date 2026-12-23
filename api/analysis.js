@@ -58,17 +58,33 @@ const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮�
   "needRetake": false
 }`;
 
-const ORIENTATION_PROMPT = `你是图片文字方向检测员。请逐张观察用户发来的试卷或答题卡照片，只判断每张照片里【主要印刷体汉字的头顶（上方）】当前朝向画面的哪一边：
-- "up"：文字是正着摆放的，可以正常从左到右阅读（头朝上）
-- "right"：整张纸向右顺时针横躺了 90 度，文字头顶朝向画面右侧、脚朝向画面左侧
-- "left"：整张纸向左逆时针横躺了 90 度，文字头顶朝向画面左侧、脚朝向画面右侧
-- "down"：整张纸完全倒过来了，文字头顶朝向画面底部
+const ORIENTATION_PROMPT = `判断这张试卷/答题卡照片里【主要印刷体汉字】的阅读方向，只从以下四个词选一个返回：
+- "up"：正常水平摆放，每一行字从左往右读
+- "right"：整页向右躺倒，每一行字从上往下读（标题通常在画面右侧）
+- "left"：整页向左躺倒，每一行字从下往上读（标题通常在画面左侧）
+- "down"：整页倒立，每一行字从右往左倒着读
 
-注意：只看主要印刷体标题/题干的方向，不要管角落印章或边角涂鸦。
-只返回严格 JSON（不要 Markdown 代码块和其他文字）：
-{"tops": ["up", "right"]}`;
+直接回答，不要分析题目内容。只返回严格 JSON：{"dir":"up"}`;
 
-const TOP_TO_CW_DEG = { up: 0, left: 90, down: 180, right: 270 };
+const DIR_TO_CW_DEG = { up: 0, left: 90, down: 180, right: 270 };
+
+async function detectOneOrientation(im) {
+  try {
+    const { json } = await visionJSON({
+      system: ORIENTATION_PROMPT,
+      user: "判断图中印刷体文字的阅读方向，只返回 JSON。",
+      imageBase64: im.data,
+      mediaType: im.mediaType || "image/jpeg",
+      maxTokens: 1024,
+      attempts: 1,
+      budgetMs: 22000,
+    });
+    const key = String(json?.dir || "up").trim().toLowerCase();
+    return DIR_TO_CW_DEG[key] ?? 0;
+  } catch (_) {
+    return 0;
+  }
+}
 
 async function detectImageOrientations(images) {
   const list = (Array.isArray(images) ? images : [])
@@ -76,21 +92,7 @@ async function detectImageOrientations(images) {
     .slice(0, 9)
     .map((im) => ({ data: im.data, mediaType: im.mediaType || "image/jpeg" }));
   if (list.length === 0) return [];
-
-  const { json } = await visionJSON({
-    system: ORIENTATION_PROMPT,
-    user: `共 ${list.length} 张图片，请按顺序返回每张图主要印刷文字头顶朝向（tops 数组长度必须为 ${list.length}）。`,
-    images: list,
-    maxTokens: 2048,
-    attempts: 1,
-    budgetMs: 20000,
-  });
-
-  const tops = Array.isArray(json?.tops) ? json.tops : [];
-  return list.map((_, idx) => {
-    const key = String(tops[idx] || "up").trim().toLowerCase();
-    return TOP_TO_CW_DEG[key] ?? 0;
-  });
+  return await Promise.all(list.map((im) => detectOneOrientation(im)));
 }
 
 async function loadSchoolPaperForSheet(sheet) {
