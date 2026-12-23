@@ -473,7 +473,8 @@ export default async function handler(req, res) {
           return res.status(413).json({ error: "原卷照片总体积过大，请减少张数或降低清晰度后重试" });
         }
 
-        const meta = { school, count: list.length, mediaTypes, source: "teacher", updatedAt: Date.now() };
+        const note = String(body.note || "").trim().slice(0, 200);
+        const meta = { school, count: list.length, mediaTypes, note, source: "teacher", updatedAt: Date.now() };
         cmds.push(["HSET", K.examSchoolPapers(examId), school, JSON.stringify(meta)]);
         await redisPipe(cmds);
         return res.status(200).json({ ok: true, paper: meta });

@@ -85,6 +85,7 @@ export default function ExamBuilder({ password }) {
   const [paperImgs, setPaperImgs] = useState(() => Object.fromEntries(PAPER_IMG_CACHE.entries()));
   const [paperBusy, setPaperBusy] = useState(false);
   const [paperMsg, setPaperMsg] = useState("");
+  const [paperNote, setPaperNote] = useState("");
   const [viewer, setViewer] = useState(null);
   const paperInputRef = useRef(null);
   // 基础题 AI 初步提示留痕（sheetId -> { loading, feedback, status, message, error }）
@@ -401,12 +402,30 @@ export default function ExamBuilder({ password }) {
     if (!selectedSchool || !examId) return;
     setPaperMsg("");
     const meta = schoolPapers[selectedSchool];
+    setPaperNote(meta?.note || "");
     if (meta && meta.count > 0) {
       loadSchoolPaperImages(selectedSchool, meta);
     }
   }, [selectedSchool, examId, schoolPapers]);
 
-  // 上传/替换某学校原卷照片（统一走 compressImageFile）
+  // 按张数自适应压缩单张原卷，确保 4~6 张合计也能稳稳落在 Vercel 3.6M 字符限制以内
+  const compressPaperAdaptive = async (file, totalCount) => {
+    const perBudget = Math.floor(3_100_000 / Math.max(1, totalCount));
+    const ladders =
+      totalCount <= 2
+        ? [[1800, 0.78], [1600, 0.7], [1400, 0.62]]
+        : totalCount <= 4
+          ? [[1500, 0.72], [1350, 0.64], [1200, 0.56]]
+          : [[1350, 0.66], [1200, 0.58], [1080, 0.5]];
+    let last = null;
+    for (let i = 0; i < ladders.length; i++) {
+      last = await compressImageFile(file, { maxSide: ladders[i][0], quality: ladders[i][1] });
+      if (last.data.length <= perBudget) break;
+    }
+    return last;
+  };
+
+  // 上传/替换某学校原卷照片（统一走 compressImageFile + 自适应体积控制）
   const handleUploadSchoolPaper = async (evt) => {
     const files = Array.from(evt.target.files || []).filter(isLikelyImageFile);
     if (evt.target) evt.target.value = "";
@@ -420,7 +439,8 @@ export default function ExamBuilder({ password }) {
     try {
       const images = [];
       for (let i = 0; i < files.length; i++) {
-        const res = await compressImageFile(files[i], { maxSide: 1800, quality: 0.78 });
+        setPaperMsg(`正在压缩第 ${i + 1}/${files.length} 张原卷照片…`);
+        const res = await compressPaperAdaptive(files[i], files.length);
         images.push({ data: res.data, mediaType: res.mediaType || "image/jpeg" });
       }
       setPaperMsg("正在上传原卷照片…");
@@ -431,6 +451,7 @@ export default function ExamBuilder({ password }) {
           action: "saveSchoolPaper",
           examId,
           school: selectedSchool,
+          note: paperNote.trim(),
           images,
           password,
         }),
@@ -802,6 +823,16 @@ export default function ExamBuilder({ password }) {
                 {paperMsg}
               </div>
             )}
+
+            <div style={{ marginTop: 10 }}>
+              <input
+                value={paperNote}
+                onChange={(e) => setPaperNote(e.target.value)}
+                placeholder="原卷补充说明（选填，如：第15题临时改数、最后一题换题等，上传原卷时一并保存）"
+                maxLength={200}
+                style={{ width: "100%", boxSizing: "border-box", padding: "7px 10px", fontSize: 12, fontFamily: "inherit", color: C.dark, background: C.soft, border: "1px solid " + C.line, borderRadius: 8, outline: "none" }}
+              />
+            </div>
 
             {Array.isArray(curPaperImgs) && curPaperImgs.length > 0 && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 8, marginTop: 10 }}>

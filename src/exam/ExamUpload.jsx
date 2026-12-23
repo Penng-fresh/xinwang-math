@@ -236,7 +236,9 @@ function BasicFeedbackCard({ state, onRetake, onRetry }) {
               ? { bg: "#fde8e8", color: "#a83030", bd: "#f0b0b0" }
               : cat.includes("熟练")
                 ? { bg: "#fdf3dc", color: "#9a6010", bd: "#e8c878" }
-                : { bg: "#e8f2fc", color: "#285a8a", bd: "#b0d0ec" };
+                : cat.includes("规范") || cat.includes("跳步")
+                  ? { bg: "#f3e8fc", color: "#6a309a", bd: "#d0b0e8" }
+                  : { bg: "#e8f2fc", color: "#285a8a", bd: "#b0d0ec" };
             return (
               <div key={idx} style={{ background: "#fff", border: "1px solid #e8d0a0", borderRadius: 9, padding: "9px 11px", fontSize: 12.5, lineHeight: 1.75 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -555,11 +557,18 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
       return;
     }
     const next = [];
+    const totalWill = Math.min(6, paperShots.length + arr.length);
+    const maxSide = totalWill <= 2 ? 1700 : totalWill <= 4 ? 1450 : 1280;
+    const quality = totalWill <= 2 ? 0.76 : totalWill <= 4 ? 0.68 : 0.62;
     try {
       for (let i = 0; i < arr.length && paperShots.length + next.length < 6; i++) {
         setBusy(`正在压缩原卷第 ${i + 1} 页…`);
-        const item = await compressSheet(arr[i]);
-        next.push(item);
+        const res = await compressImageFile(arr[i], { maxSide, quality });
+        next.push({
+          data: res.data,
+          preview: res.dataUrl,
+          bytes: Math.round((res.data.length * 3) / 4),
+        });
       }
       setPaperShots((cur) => [...cur, ...next]);
     } catch (e) {

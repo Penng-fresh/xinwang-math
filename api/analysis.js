@@ -29,10 +29,11 @@ const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮�
    - confirmedIssues 只放同时看清原卷印刷题干和学生黑笔作答、100% 确凿的基础题错误（最多 4 条）。不要把字迹重叠误当成红叉；如果基础题几乎全对、没发现明显基础硬伤，confirmedIssues 可以为空或只写确凿的那 1 条，并如实肯定基础稳。
 5. 【面向家长说人话，重在归因定性与注意点】：
    - 看这份反馈的是不一定懂初中数学具体公式的家长，**不要写成冷冰冰的「错题播报」或堆砌具体算式**；
-   - 必须帮家长判断清楚每处基础失分属于以下哪一类（category 三选一）：
+   - 必须帮家长判断清楚每处基础失分属于以下哪一类（category 四选一）：
      * 「概念没吃透」：基础定义、符号规律或核心方法记混了，不是马虎，需要重新把概念顺一遍；
-     * 「熟练度不够」：思路会但套公式、移项、变形时一快就漏项或跳步，需要平时专项练稳；
-     * 「审题计算大意」：方法和前几步都对，纯属看漏条件、抄错数或最后一步口算失误。
+     * 「熟练度不够」：思路会但套公式、移项、变形时一快就漏项或卡壳，需要平时专项练稳；
+     * 「审题计算大意」：方法和前几步都对，纯属看漏条件、抄错数或最后一步口算失误；
+     * 「答题规范/跳步」：本来会做甚至答案对了，但没化到最简、过程跳步漏写、漏检验/漏单位，或草稿与答题卡抄串导致白丢分。
    - summary 用 40~75 字直接帮家长做整体定性（基础底子如何、丢分主要偏哪种原因、平时重点盯哪一块）；每条 confirmedIssues 的 issue 用大白话解释「为什么会错（不用展开复杂公式）」，tip 给出家长在家能看懂、能提醒孩子的一句具体注意点。不制造焦虑，不吹捧，不乱估算总分。
 
 只返回严格 JSON（不要 Markdown 代码块和其他文字）：
@@ -41,7 +42,7 @@ const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮�
   "confirmedIssues": [
     {
       "question": "题号，如：第18题",
-      "category": "概念没吃透 或 熟练度不够 或 审题计算大意",
+      "category": "概念没吃透 或 熟练度不够 或 审题计算大意 或 答题规范/跳步",
       "issue": "用家长听得懂的大白话说明错因本质，少堆公式（25~55字）",
       "tip": "一句家长能看懂的注意点或提醒方向（15~40字）"
     }
@@ -131,7 +132,8 @@ async function runBasicFeedback(sheet) {
     knownScore !== null && Number.isFinite(knownScore)
       ? `该生本次考试已知总分为 ${knownScore} 分，请务必先对照原卷满分算出总扣分，再核对压轴题与基础题扣分之和，若已凑齐总扣分则其余题均为满分、切勿再质疑。`
       : `若答题卡卷头有总分，请先算出总扣分做核对。`;
-  const userText = `前 ${paperImgs.length} 张图片是「${school}」${sheet.grade || ""}本次「${sheet.examName || "考试"}」的原卷照片；后 ${sheetImgs.length} 张图片是学生的答题卡照片。${scoreHint}请严格按规则，只检查基础题（跳过压轴大题），uncertainItems 默认为空数组，严禁把机读选择题无红笔勾叉当成拿不准，返回 JSON。`;
+  const paperNoteHint = paperMeta.note ? `彭老师对该校原卷的补充说明：${paperMeta.note}。` : "";
+  const userText = `前 ${paperImgs.length} 张图片是「${school}」${sheet.grade || ""}本次「${sheet.examName || "考试"}」的原卷照片；后 ${sheetImgs.length} 张图片是学生的答题卡照片。${paperNoteHint}${scoreHint}请严格按规则，只检查基础题（跳过压轴大题），uncertainItems 默认为空数组，严禁把机读选择题无红笔勾叉当成拿不准，返回 JSON。`;
 
   const { json } = await visionJSON({
     system: BASIC_FEEDBACK_PROMPT,
