@@ -293,7 +293,7 @@ function BasicFeedbackCard({ state, onRetake, onRetry }) {
       )}
 
       <div style={{ fontSize: 11.5, color: "#8a7a5a", lineHeight: 1.7, marginTop: 6 }}>
-        说明：以上为 AI 对照原卷的基础题初步提示，压轴综合题不在此处展开；彭老师会在后台逐份查看原件，有疑问随时私信。
+        说明：受当前技术条件限制，AI 只挑卷面上老师标了错号或扣分的基础题做初步提醒，没标对错的选择题和难题暂未列出；仅供参考，彭老师会在后台看原卷，有疑问随时私信。
       </div>
     </div>
   );
