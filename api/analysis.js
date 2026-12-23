@@ -13,8 +13,143 @@
 //   POST { id, password }                老师端：手动重跑（同步等结果）
 
 import { guardTeacher } from "../lib/auth.js";
-import { K, getJSON } from "../lib/store.js";
+import { K, getJSON, setJSON, redisCmd } from "../lib/store.js";
 import { runAnalysis } from "../lib/analyze.js";
+import { visionJSON } from "../lib/ai.js";
+
+const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮家长对照「学校原卷」和「学生答题卡」做一次【仅限基础题】的初步看卷提示。
+
+必须严格遵守以下四条硬原则：
+1. 【只看基础题，绝不碰压轴题】：只关注选择题/填空题里的基础概念题、纯计算题、解方程、整式/分式/根式化简求值、常规基础应用题与基础几何题。整套卷子最后 1~2 道综合压轴大题（如动点、动角、新定义探究、函数综合压轴等）一律跳过，绝不点评、绝不展开。
+2. 【拿不准绝不胡说】：只有当你同时看清了原卷题干、答题卡上的红笔批改/扣分痕迹、以及学生手写过程，能 100% 确认错因时，才写进 confirmedIssues（最多 4 条，挑最典型的基础问题）。凡是照片反光、歪斜、模糊、字迹太淡、裁切不全、或者题号对不上导致你心里有一点点拿不准的题，严禁编造错因，必须放进 uncertainItems 里老实告诉家长「哪道题看不清或拿不准，建议换个光线好的角度补拍，或等彭老师查看」。
+3. 【不乱报总分】：不要自己估算整卷总分，以免算错误导家长。
+4. 【大白话、平实克制】：像老师平时在微信里跟家长说话一样，不拽专业教研术语，不制造焦虑，不吹捧。如果基础题整体做得挺稳、没有明显基础硬伤，就如实肯定基础稳。
+
+只返回严格 JSON（不要 Markdown 代码块和其他文字）：
+{
+  "summary": "一句简短平实的总体观察（30~65字）",
+  "confirmedIssues": [
+    {
+      "question": "题号与简短题型，如：第18题（化简求值）",
+      "issue": "用大白话说明具体哪一步错了（20~50字）",
+      "tip": "一句可落地的小提醒（15~40字）"
+    }
+  ],
+  "uncertainItems": [
+    {
+      "question": "题号或区域，如：第16题左下角 / 选择题涂卡区",
+      "reason": "老实说明为什么拿不准（如反光、模糊、被挡住），并提示是否建议补拍清晰照片（20~55字）"
+    }
+  ],
+  "needRetake": false
+}`;
+
+async function loadSchoolPaperForSheet(sheet) {
+  let school = String(sheet.school || "").trim();
+  if ((!school || school === "未分学校") && sheet.sid) {
+    const stu = await getJSON(K.student(sheet.sid));
+    if (stu?.school && stu.school !== "未分学校") school = String(stu.school).trim();
+  }
+  if (!sheet.examId || !school) return { school, meta: null };
+  const raw = await redisCmd(["HGET", K.examSchoolPapers(sheet.examId), school]);
+  let meta = null;
+  try { meta = raw ? JSON.parse(raw) : null; } catch (_) {}
+  return { school, meta: meta && Number(meta.count || 0) > 0 ? meta : null };
+}
+
+async function runBasicFeedback(sheet) {
+  const { school, meta: paperMeta } = await loadSchoolPaperForSheet(sheet);
+  if (!paperMeta) {
+    return {
+      status: "waiting_paper",
+      school,
+      message: "答题卡已收到！目前后台暂缺该校本次考试原卷，等彭老师或同校其他家长补传原卷后，您再点开本页即可查看对照原卷的基础题初步提示。",
+    };
+  }
+
+  // 收集学生答题卡图片（跳过 PDF，最多取前 4 页聚焦基础题）
+  const sheetImgs = [];
+  const rawSheetList = (sheet.images || []).filter((im) => im && im.mediaType !== "application/pdf");
+  if (rawSheetList.length === 0) {
+    return {
+      status: "pdf_skip",
+      school,
+      message: "您上传的是 PDF 原卷，暂不走图片初筛，彭老师会在后台直接打开 PDF 查看。",
+    };
+  }
+  const takeSheet = rawSheetList.slice(0, 4);
+  for (const im of takeSheet) {
+    const parts = await redisCmd(["LRANGE", K.sheetImg(sheet.id, im.n), "0", "-1"]);
+    const data = (parts || []).join("");
+    if (data) sheetImgs.push({ data, mediaType: im.mediaType || "image/jpeg" });
+  }
+  if (sheetImgs.length === 0) {
+    return { status: "error", school, message: "读取答题卡图片失败，请稍后重试。" };
+  }
+
+  // 收集同校原卷图片（最多取前 4 页聚焦基础题）
+  const paperImgs = [];
+  const takePaperCount = Math.min(Number(paperMeta.count || 0), 4);
+  for (let i = 0; i < takePaperCount; i++) {
+    const parts = await redisCmd(["LRANGE", K.examSchoolPaperImg(sheet.examId, school, i), "0", "-1"]);
+    const data = (parts || []).join("");
+    if (data) {
+      const mt = (paperMeta.mediaTypes && paperMeta.mediaTypes[i]) || "image/jpeg";
+      paperImgs.push({ data, mediaType: mt });
+    }
+  }
+  if (paperImgs.length === 0) {
+    return {
+      status: "waiting_paper",
+      school,
+      message: "原卷图片暂不可用，等彭老师重新核对原卷后再查看。",
+    };
+  }
+
+  const allImages = [...paperImgs, ...sheetImgs];
+  const userText = `前 ${paperImgs.length} 张图片是「${school}」${sheet.grade || ""}本次「${sheet.examName || "考试"}」的原卷照片；后 ${sheetImgs.length} 张图片是学生的答题卡照片。请严格按规则，只检查基础题（跳过压轴大题），给出确凿的基础题问题和拿不准/看不清的提示，返回 JSON。`;
+
+  const { json } = await visionJSON({
+    system: BASIC_FEEDBACK_PROMPT,
+    user: userText,
+    images: allImages,
+    maxTokens: 10240,
+    attempts: 2,
+    budgetMs: 85000,
+  });
+
+  const feedback = {
+    status: "done",
+    school,
+    paperPagesUsed: paperImgs.length,
+    sheetPagesUsed: sheetImgs.length,
+    summary: String(json?.summary || "").trim() || "已对照原卷查看基础题部分，具体请以彭老师人工查看为准。",
+    confirmedIssues: Array.isArray(json?.confirmedIssues)
+      ? json.confirmedIssues
+          .filter((x) => x && (x.question || x.issue))
+          .slice(0, 4)
+          .map((x) => ({
+            question: String(x.question || "").trim(),
+            issue: String(x.issue || "").trim(),
+            tip: String(x.tip || "").trim(),
+          }))
+      : [],
+    uncertainItems: Array.isArray(json?.uncertainItems)
+      ? json.uncertainItems
+          .filter((x) => x && (x.question || x.reason))
+          .slice(0, 4)
+          .map((x) => ({
+            question: String(x.question || "").trim(),
+            reason: String(x.reason || "").trim(),
+          }))
+      : [],
+    needRetake: !!json?.needRetake,
+    updatedAt: Date.now(),
+  };
+
+  await setJSON(K.basicFeedback(sheet.id), feedback);
+  return feedback;
+}
 
 function publicView(a) {
   if (!a) return null;
@@ -70,6 +205,30 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     const q = req.query || {};
 
+    // 家长端 / 教师端：读取某份答题卡的基础题初步反馈（不触发重跑）
+    if (q.view === "basicFeedback") {
+      const id = String(q.id || "");
+      const sid = String(q.sid || "");
+      const pwd = String(q.password || "");
+      if (!id) return res.status(400).json({ error: "缺少答题卡 id" });
+      const sheet = await getJSON(K.sheet(id));
+      if (!sheet) return res.status(404).json({ error: "找不到这份答题卡" });
+      if (pwd) {
+        if (!guardTeacher(req, res, pwd)) return;
+      } else if (!sid || String(sheet.sid || "") !== sid) {
+        return res.status(403).json({ error: "无权查看" });
+      }
+      const fb = await getJSON(K.basicFeedback(id));
+      const { school, meta: paperMeta } = await loadSchoolPaperForSheet(sheet);
+      return res.status(200).json({
+        ok: true,
+        feedback: fb || null,
+        hasSchoolPaper: !!paperMeta,
+        paperCount: paperMeta ? Number(paperMeta.count || 0) : 0,
+        school,
+      });
+    }
+
     // 家长端：只凭 sheet id + 学生 id 读自己那一份的结论。
     // sid 是随机串，且必须和答题卡档案里的 sid 完全一致，猜不到别人的。
     if (q.view === "mine") {
@@ -114,6 +273,35 @@ export default async function handler(req, res) {
 
     const meta = await getJSON(K.sheet(id));
     if (!meta) return res.status(404).json({ error: "找不到这份答题卡" });
+
+    // ── 新版：对照同校原卷，仅查基础题的初步提示（拿不准明说） ──
+    if (body.action === "basicFeedback") {
+      const password = String(body.password || "");
+      const sid = String(body.sid || "");
+      const force = !!body.force;
+      if (password) {
+        if (!guardTeacher(req, res, password)) return;
+      } else if (!sid || String(meta.sid || "") !== sid) {
+        return res.status(403).json({ error: "无权分析这份答题卡" });
+      }
+      if (!force) {
+        const cached = await getJSON(K.basicFeedback(id));
+        if (cached && cached.status === "done") {
+          return res.status(200).json({ ok: true, status: "done", feedback: cached });
+        }
+      }
+      try {
+        const result = await runBasicFeedback(meta);
+        return res.status(200).json({
+          ok: result.status !== "error",
+          status: result.status,
+          message: result.message || "",
+          feedback: result.status === "done" ? result : null,
+        });
+      } catch (e) {
+        return res.status(502).json({ error: e?.message || "基础题初筛失败，请稍后重试" });
+      }
+    }
 
     // 两条路：
     //   1) 老师带密码手动重跑，返回完整报告字段；

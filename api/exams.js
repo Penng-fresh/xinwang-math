@@ -161,6 +161,23 @@ export default async function handler(req, res) {
         });
       }
 
+      // 家长端：检查某场考试某所学校是否已有原卷（只回有无与页数，不泄露任何图片或学生隐私）
+      if (q.view === "hasSchoolPaper") {
+        const examId = String(q.examId || "").trim();
+        const school = String(q.school || "").trim();
+        if (!examId || !school) return res.status(200).json({ ok: true, hasPaper: false, count: 0, source: "" });
+        const raw = await redisCmd(["HGET", K.examSchoolPapers(examId), school]);
+        let meta = null;
+        try { meta = raw ? JSON.parse(raw) : null; } catch (_) {}
+        const has = !!(meta && Number(meta.count || 0) > 0);
+        return res.status(200).json({
+          ok: true,
+          hasPaper: has,
+          count: has ? Number(meta.count) : 0,
+          source: has ? (meta.source || "teacher") : "",
+        });
+      }
+
       // 老师端：某个分组下所有考试（含未开放的）
       if (q.view === "list") {
         if (!guardTeacher(req, res, q.password)) return;
@@ -241,9 +258,60 @@ export default async function handler(req, res) {
       }
       body = body || {};
 
-      if (!guardTeacher(req, res, body.password)) return;
-
       const action = String(body.action || "");
+
+      // 家长端：同校首位家长顺手上传该校原卷（无需教师密码，但校验考试与班级归属，且不覆盖已有原卷）
+      if (action === "uploadSchoolPaperParent") {
+        const examId = String(body.examId || "").trim();
+        const gid = String(body.gid || "").trim();
+        const school = String(body.school || "").replace(/\s+/g, "").trim().slice(0, 30);
+        const list = Array.isArray(body.images) ? body.images : [];
+        if (!examId || !gid || !school) return res.status(400).json({ error: "缺少考试、班级或学校信息" });
+        if (list.length === 0) return res.status(400).json({ error: "请选择原卷照片" });
+        if (list.length > PAPER_MAX_PAGES) return res.status(400).json({ error: `原卷最多上传 ${PAPER_MAX_PAGES} 页` });
+
+        const exam = await getJSON(K.exam(examId));
+        if (!exam || exam.gid !== gid) return res.status(404).json({ error: "找不到这场考试" });
+
+        // 已有原卷（老师传的或同校前一位家长传的）不覆盖，直接返回已存在
+        const existingRaw = await redisCmd(["HGET", K.examSchoolPapers(examId), school]);
+        if (existingRaw) {
+          try {
+            const existing = JSON.parse(existingRaw);
+            if (existing && Number(existing.count || 0) > 0) {
+              return res.status(200).json({ ok: true, alreadyExists: true, paper: existing });
+            }
+          } catch (_) {}
+        }
+
+        let totalChars = 0;
+        const mediaTypes = [];
+        const cmds = [];
+        for (let i = 0; i < list.length; i++) {
+          const raw = String(list[i]?.data || "");
+          if (!raw) return res.status(400).json({ error: `第 ${i + 1} 张原卷照片为空` });
+          if (raw.length > PAPER_MAX_CHARS_EACH) {
+            return res.status(413).json({ error: `第 ${i + 1} 张原卷照片太大，请重选` });
+          }
+          totalChars += raw.length;
+          const mt = String(list[i]?.mediaType || "image/jpeg");
+          mediaTypes.push(mt.startsWith("image/") ? mt : "image/jpeg");
+          const chunks = [];
+          for (let p = 0; p < raw.length; p += PAPER_CHUNK) chunks.push(raw.slice(p, p + PAPER_CHUNK));
+          cmds.push(["DEL", K.examSchoolPaperImg(examId, school, i)]);
+          cmds.push(["RPUSH", K.examSchoolPaperImg(examId, school, i), ...chunks]);
+        }
+        if (totalChars > PAPER_MAX_CHARS_TOTAL) {
+          return res.status(413).json({ error: "原卷照片总体积过大，请减少张数后重试" });
+        }
+
+        const meta = { school, count: list.length, mediaTypes, source: "parent", updatedAt: Date.now() };
+        cmds.push(["HSET", K.examSchoolPapers(examId), school, JSON.stringify(meta)]);
+        await redisPipe(cmds);
+        return res.status(200).json({ ok: true, paper: meta });
+      }
+
+      if (!guardTeacher(req, res, body.password)) return;
 
       // 新建一场考试（此时还没填卷子结构）
       if (action === "create") {
@@ -405,7 +473,7 @@ export default async function handler(req, res) {
           return res.status(413).json({ error: "原卷照片总体积过大，请减少张数或降低清晰度后重试" });
         }
 
-        const meta = { school, count: list.length, mediaTypes, updatedAt: Date.now() };
+        const meta = { school, count: list.length, mediaTypes, source: "teacher", updatedAt: Date.now() };
         cmds.push(["HSET", K.examSchoolPapers(examId), school, JSON.stringify(meta)]);
         await redisPipe(cmds);
         return res.status(200).json({ ok: true, paper: meta });

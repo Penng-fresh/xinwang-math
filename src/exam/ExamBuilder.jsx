@@ -87,6 +87,8 @@ export default function ExamBuilder({ password }) {
   const [paperMsg, setPaperMsg] = useState("");
   const [viewer, setViewer] = useState(null);
   const paperInputRef = useRef(null);
+  // 基础题 AI 初步提示留痕（sheetId -> { loading, feedback, status, message, error }）
+  const [basicFbs, setBasicFbs] = useState({});
 
   // 场次管理表单
   const [newName, setNewName] = useState("");
@@ -317,14 +319,49 @@ export default function ExamBuilder({ password }) {
     }
   };
 
-  // 点开某个学生：自动并发拉取他这场的所有答题卡图片
+  const loadBasicFb = async (sheetId) => {
+    if (!sheetId || basicFbs[sheetId]?.feedback || basicFbs[sheetId]?.loading) return;
+    try {
+      const r = await fetch(
+        `/api/analysis?view=basicFeedback&id=${encodeURIComponent(sheetId)}&password=${encodeURIComponent(password)}`
+      );
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.ok && d.feedback) {
+        setBasicFbs((cur) => ({ ...cur, [sheetId]: { status: "done", feedback: d.feedback } }));
+      }
+    } catch (_) {}
+  };
+
+  const runBasicFb = async (sheetId, force = false) => {
+    setBasicFbs((cur) => ({ ...cur, [sheetId]: { loading: true } }));
+    try {
+      const r = await fetch("/api/analysis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "basicFeedback", id: sheetId, password, force }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error || "生成失败");
+      setBasicFbs((cur) => ({
+        ...cur,
+        [sheetId]: { loading: false, status: d.status, message: d.message || "", feedback: d.feedback || null },
+      }));
+    } catch (e) {
+      setBasicFbs((cur) => ({ ...cur, [sheetId]: { loading: false, error: e.message || "网络异常" } }));
+    }
+  };
+
+  // 点开某个学生：自动并发拉取他这场的所有答题卡图片与基础题反馈留痕
   const toggleStudent = async (stu) => {
     if (openSid === stu.sid) {
       setOpenSid("");
       return;
     }
     setOpenSid(stu.sid);
-    await Promise.all((stu.sheets || []).map((sh) => ensureSheetImages(sh)));
+    await Promise.all([
+      ...(stu.sheets || []).map((sh) => ensureSheetImages(sh)),
+      ...(stu.sheets || []).map((sh) => loadBasicFb(sh.id)),
+    ]);
   };
 
   // ── 并发拉取某学校原卷照片 ──
@@ -721,7 +758,9 @@ export default function ExamBuilder({ password }) {
                 <div style={{ fontSize: 13.5, fontWeight: 700, color: C.dark }}>
                   📖 {selectedSchool}原卷照片
                   {curPaperMeta?.count ? (
-                    <span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 500, color: C.good }}>已存 {curPaperMeta.count} 页</span>
+                    <span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 500, color: C.good }}>
+                      已存 {curPaperMeta.count} 页（{curPaperMeta.source === "parent" ? "家长提供" : "老师上传"}）
+                    </span>
                   ) : (
                     <span style={{ marginLeft: 8, fontSize: 11.5, fontWeight: 400, color: C.dim }}>未上传（可选）</span>
                   )}
@@ -845,9 +884,47 @@ export default function ExamBuilder({ password }) {
                       const data = sheetImgs[sh.id];
                       const busy = imgBusy === sh.id && !data;
                       const isPdf = Array.isArray(data) && data.some((im) => im.mediaType === "application/pdf");
+                      const fbState = basicFbs[sh.id];
 
                       return (
                         <div key={sh.id} style={{ marginTop: sIdx > 0 ? 12 : 0 }}>
+                          {/* 基础题 AI 初步提示留痕（家长端同步） */}
+                          <div style={{ marginBottom: 10, background: C.soft, border: "1px solid " + C.line, borderRadius: 9, padding: "9px 11px", fontSize: 12 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <span style={{ fontWeight: 700, color: C.dark }}>基础题 AI 初步提示（家长端同步）</span>
+                              <button
+                                onClick={() => runBasicFb(sh.id, !!fbState?.feedback)}
+                                disabled={!!fbState?.loading}
+                                style={{ background: "#fff", border: "1px solid " + C.line, color: "#6a5a3a", borderRadius: 7, padding: "3px 9px", fontSize: 11.5, cursor: fbState?.loading ? "default" : "pointer", fontFamily: "inherit" }}
+                              >
+                                {fbState?.loading ? "分析中…" : fbState?.feedback ? "重新生成" : "生成预览"}
+                              </button>
+                            </div>
+                            {fbState?.error && <div style={{ color: C.danger, marginTop: 6 }}>⚠ {fbState.error}</div>}
+                            {fbState?.message && !fbState?.feedback && (
+                              <div style={{ color: C.muted, marginTop: 6, lineHeight: 1.7 }}>{fbState.message}</div>
+                            )}
+                            {fbState?.feedback && (
+                              <div style={{ marginTop: 6, lineHeight: 1.75, color: "#4a3a26" }}>
+                                <div>{fbState.feedback.summary}</div>
+                                {(fbState.feedback.confirmedIssues || []).map((it, k) => (
+                                  <div key={k} style={{ marginTop: 4 }}>
+                                    · <b style={{ color: C.danger }}>{it.question}</b>：{it.issue}
+                                  </div>
+                                ))}
+                                {(fbState.feedback.uncertainItems || []).map((u, k) => (
+                                  <div key={k} style={{ marginTop: 4, color: "#8a6020" }}>
+                                    · [拿不准] {u.question}：{u.reason}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {!fbState && (
+                              <div style={{ color: C.dim, marginTop: 4 }}>
+                                {curPaperMeta?.count ? "尚未生成，可点右上角「生成预览」查看。" : "暂未上传该校原卷，补传后即可对照生成基础题提示。"}
+                              </div>
+                            )}
+                          </div>
                           {stu.sheets.length > 1 && (
                             <div style={{ fontSize: 11.5, color: C.dim, marginBottom: 6 }}>
                               第 {sIdx + 1} 次提交（{fmtShortTime(sh.createdAt)}）{sh.note ? " · 备注：" + sh.note : ""}
@@ -930,7 +1007,7 @@ export default function ExamBuilder({ password }) {
                   </span>
                   {sg.paper?.count > 0 && (
                     <span style={{ background: C.goodBg, border: "1px solid #a8d0a8", color: C.good, borderRadius: 6, padding: "1px 7px", fontSize: 11 }}>
-                      已挂原卷 {sg.paper.count} 页
+                      已挂原卷 {sg.paper.count} 页{sg.paper.source === "parent" ? "（家长提供）" : ""}
                     </span>
                   )}
                 </div>

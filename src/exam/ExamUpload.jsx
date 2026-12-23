@@ -17,6 +17,7 @@
 //      第二次再传不该从选学校重新点一遍。
 
 import { useEffect, useRef, useState } from "react";
+import { compressImageFile, isLikelyImageFile } from "../utils/compressImage.js";
 
 // 年级顺序固定，不按字典序（否则"初三"会排到"初一"前面）
 const GRADES = ["初一", "初二", "初三"];
@@ -156,42 +157,113 @@ async function encodeAt(img, maxSide, quality) {
   return { data: String(dataUrl).split(",")[1] || "", preview: dataUrl, bytes: blob.size };
 }
 
-// 一档档往下试，直到塞进预算。每档都是重新编码（而不是把已经压过的再压一遍），
-// 避免二次压缩把字压糊。
-//
-// 多页拼成一张的长图要区别对待：按长边 2000 缩的话，八页并排每页只剩 250 像素，
-// 手写步骤直接糊成一团。这类图源头就已经不高清，能保住原尺寸就保住。
 async function compressSheet(file) {
-  const img = await readImage(file);
-  const strip = img.width / img.height > 2.2;
-  const budget = strip ? STRIP_BUDGET : BUDGET;
-
-  const steps = strip
-    ? [
-        [4000, 0.82],
-        [4000, 0.74],
-        [3200, 0.7],
-        [2600, 0.64],
-        [2200, 0.6]
-      ]
-    : [
-        [2000, 0.78],
-        [1800, 0.76],
-        [1800, 0.68],
-        [1600, 0.68],
-        [1500, 0.62],
-        [1300, 0.6]
-      ];
-
-  let last = null;
-  for (let i = 0; i < steps.length; i++) {
-    last = await encodeAt(img, steps[i][0], steps[i][1]);
-    if (last.data.length <= budget) break;
+  if (!isLikelyImageFile(file)) {
+    throw new Error("选的是图片吗？点「拍照」或者从相册里选一张");
   }
-  if (!last || last.data.length > budget * 1.7) {
-    throw new Error("这张图片太大，压不到能上传的尺寸。换个角度重拍一次（别用截图，截图往往更大）");
+  const res = await compressImageFile(file, { maxSide: 1800, quality: 0.78 });
+  const w = res.width || 0;
+  const h = res.height || 0;
+  const strip = w > 0 && h > 0 && w / h > 2.2;
+  return {
+    data: res.data,
+    preview: res.dataUrl,
+    bytes: Math.round((res.data.length * 3) / 4),
+    srcW: w,
+    srcH: h,
+    strip,
+  };
+}
+
+// 家长端基础题初步提示展示卡（提交成功页与「我的提交」共用）
+function BasicFeedbackCard({ state, onRetake, onRetry }) {
+  if (!state) return null;
+  if (state.loading) {
+    return (
+      <div style={{ marginTop: 16, background: "#f4f7fc", border: "1px solid #c8d8f0", borderRadius: 12, padding: "14px 14px", textAlign: "left", fontSize: 13, color: "#34507a", lineHeight: 1.8 }}>
+        <b>正在对照原卷帮您看看基础题的明显问题…</b>
+        <div style={{ fontSize: 12, color: "#5a7296", marginTop: 4 }}>
+          大约需要 15～25 秒（只看基础题，不碰压轴题），原件已经安全收好了。
+        </div>
+      </div>
+    );
   }
-  return { ...last, srcW: img.width, srcH: img.height, strip };
+  if (state.error) {
+    return (
+      <div style={{ marginTop: 16, background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 12, padding: "12px 14px", textAlign: "left", fontSize: 12.5, color: "#7a5a20", lineHeight: 1.8 }}>
+        <div>基础题初筛暂时没跑出来：{state.error}</div>
+        {onRetry && (
+          <button
+            onClick={onRetry}
+            style={{ marginTop: 8, background: "#fff", border: "1px solid #e0c070", color: "#7a5a20", borderRadius: 8, padding: "5px 12px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
+          >
+            再试一次
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (state.status === "waiting_paper" || state.status === "pdf_skip") {
+    return (
+      <div style={{ marginTop: 16, background: "#f0f7ff", border: "1px solid #b8d8f0", borderRadius: 12, padding: "13px 14px", textAlign: "left", fontSize: 12.5, color: "#2a5a80", lineHeight: 1.85 }}>
+        {state.message}
+      </div>
+    );
+  }
+  const fb = state.feedback;
+  if (!fb) return null;
+  const confirmed = Array.isArray(fb.confirmedIssues) ? fb.confirmedIssues : [];
+  const uncertain = Array.isArray(fb.uncertainItems) ? fb.uncertainItems : [];
+
+  return (
+    <div style={{ marginTop: 16, background: "#faf6ee", border: "1px solid #e0d0b0", borderRadius: 12, padding: "14px 14px", textAlign: "left" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+        <span style={{ fontSize: 13.5, fontWeight: 700, color: "#2a2218" }}>AI 基础题初步提示</span>
+        <span style={{ fontSize: 11, color: "#8a7a5a" }}>仅看基础题 · 不含压轴题</span>
+      </div>
+
+      {fb.summary && (
+        <div style={{ fontSize: 13, color: "#3a2e20", lineHeight: 1.8, marginBottom: 10 }}>
+          {fb.summary}
+        </div>
+      )}
+
+      {confirmed.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: uncertain.length > 0 ? 10 : 8 }}>
+          {confirmed.map((item, idx) => (
+            <div key={idx} style={{ background: "#fff", border: "1px solid #e8d0a0", borderRadius: 9, padding: "9px 11px", fontSize: 12.5, lineHeight: 1.75 }}>
+              <div style={{ fontWeight: 700, color: "#9a3420" }}>{item.question}</div>
+              <div style={{ color: "#3a2e20", marginTop: 2 }}>{item.issue}</div>
+              {item.tip && <div style={{ color: "#6a5a3a", fontSize: 12, marginTop: 3 }}>小提醒：{item.tip}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {uncertain.length > 0 && (
+        <div style={{ background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 9, padding: "10px 11px", fontSize: 12, color: "#7a5a20", lineHeight: 1.75, marginBottom: 8 }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>以下地方照片不够清晰或拿不准（未强行判断）：</div>
+          {uncertain.map((u, idx) => (
+            <div key={idx} style={{ marginTop: idx > 0 ? 4 : 0 }}>
+              · <b>{u.question}</b>：{u.reason}
+            </div>
+          ))}
+          {onRetake && (
+            <button
+              onClick={onRetake}
+              style={{ marginTop: 8, background: "#fff", border: "1px solid #d8b460", color: "#6a4a10", borderRadius: 8, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+            >
+              📷 换个角度补拍清晰照片
+            </button>
+          )}
+        </div>
+      )}
+
+      <div style={{ fontSize: 11.5, color: "#8a7a5a", lineHeight: 1.7, marginTop: 6 }}>
+        说明：以上为 AI 对照原卷的基础题初步提示，压轴综合题不在此处展开；彭老师会在后台逐份查看原件，有疑问随时私信。
+      </div>
+    </div>
+  );
 }
 
 // PDF 不压缩，原样转 base64。能不能传得上去，取决于原文件多大，
@@ -280,8 +352,19 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
   const [mine, setMine] = useState(null);
   const [loadErr, setLoadErr] = useState("");
 
+  // 同校原卷众包征集状态（仅家长端）
+  const [paperCheck, setPaperCheck] = useState(null); // null | { checking, hasPaper, count, source }
+  const [skipPaper, setSkipPaper] = useState(false);
+  const [paperShots, setPaperShots] = useState([]);
+  // 基础题 AI 初步反馈（提交后自动展示，或从历史提交点开查看）
+  const [basicFb, setBasicFb] = useState(null);
+  const [mineFbId, setMineFbId] = useState("");
+  const [mineFbState, setMineFbState] = useState(null);
+
   const camRef = useRef(null);
   const fileRef = useRef(null);
+  const paperCamRef = useRef(null);
+  const paperFileRef = useRef(null);
 
   // ── 读班级目录（顺带恢复上次选的学生）──
   useEffect(() => {
@@ -414,6 +497,83 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
   const schoolOptions = [...new Set([...FIXED_SCHOOLS, ...people.map((p) => p.school).filter(Boolean)])];
   // 提交用的最终校名：选了「其他学校」就取手填框，否则取下拉值。
   const studentSchool = (schoolPick === OTHER_SCHOOL ? schoolOther : schoolPick).trim();
+
+  // ── 选好学校和考试后，悄悄查一下后台是否已有该校原卷 ──
+  useEffect(() => {
+    if (mode !== "parent" || !examId || !studentSchool) {
+      setPaperCheck(null);
+      setSkipPaper(false);
+      setPaperShots([]);
+      return;
+    }
+    let alive = true;
+    setPaperCheck({ checking: true, hasPaper: false, count: 0, source: "" });
+    setSkipPaper(false);
+    setPaperShots([]);
+    (async () => {
+      try {
+        const r = await fetch(
+          `/api/exams?view=hasSchoolPaper&examId=${encodeURIComponent(examId)}&school=${encodeURIComponent(studentSchool)}`
+        );
+        const d = await r.json().catch(() => ({}));
+        if (!alive) return;
+        if (r.ok && d.ok) {
+          setPaperCheck({ checking: false, hasPaper: !!d.hasPaper, count: d.count || 0, source: d.source || "" });
+        } else {
+          setPaperCheck(null);
+        }
+      } catch (_) {
+        if (alive) setPaperCheck(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [mode, examId, studentSchool]);
+
+  const addPaperFiles = async (files) => {
+    const arr = Array.from(files || []).filter(isLikelyImageFile);
+    if (arr.length === 0) return;
+    setErr("");
+    if (paperShots.length >= 6) {
+      setErr("原卷最多上传 6 页。");
+      return;
+    }
+    const next = [];
+    try {
+      for (let i = 0; i < arr.length && paperShots.length + next.length < 6; i++) {
+        setBusy(`正在压缩原卷第 ${i + 1} 页…`);
+        const item = await compressSheet(arr[i]);
+        next.push(item);
+      }
+      setPaperShots((cur) => [...cur, ...next]);
+    } catch (e) {
+      setErr(e.message || "原卷图片处理失败");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const triggerBasicFeedback = async (sheetId, studentSid, setter) => {
+    setter({ loading: true });
+    try {
+      const r = await fetch("/api/analysis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "basicFeedback", id: sheetId, sid: studentSid }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d?.error || "初筛服务繁忙");
+      setter({
+        loading: false,
+        status: d.status,
+        message: d.message || "",
+        feedback: d.feedback || null,
+      });
+    } catch (e) {
+      setter({ loading: false, error: e.message || "网络波动" });
+    }
+  };
   // 这台设备在这个班输过的名字。别的家长的名字永远不会出现在这里 ——
   // 数据只在本地，服务端根本不返回名单。
   const sameGid = gid ? people.filter((p) => p.gid === gid) : [];
@@ -471,6 +631,28 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
     }
     setBusy("正在上传…");
     try {
+      // 如果同校首位家长顺手拍了原卷，先单独上传原卷（避免与答题卡合在同一个 4.5MB 请求体里超限）
+      if (mode === "parent" && paperShots.length > 0 && !paperCheck?.hasPaper) {
+        setBusy("正在上传学校原卷…");
+        try {
+          const pr = await fetch("/api/exams", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "uploadSchoolPaperParent",
+              examId,
+              gid,
+              school: studentSchool.trim(),
+              images: paperShots.map((s) => ({ data: s.data, mediaType: "image/jpeg" })),
+            }),
+          });
+          if (pr.ok) {
+            setPaperCheck({ checking: false, hasPaper: true, count: paperShots.length, source: "parent" });
+          }
+        } catch (_) {}
+        setBusy("正在上传答题卡…");
+      }
+
       const r = await fetch("/api/answer-sheets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -532,8 +714,14 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
         parentScore: String(score).trim() ? Number(score) : null
       });
       setShots([]);
+      setPaperShots([]);
       setNote("");
       setScore("");
+      if (mode === "parent" && d.id && d.sid) {
+        triggerBasicFeedback(d.id, d.sid, setBasicFb);
+      } else {
+        setBasicFb(null);
+      }
       if (onUploaded) onUploaded();
     } catch (e) {
       const isNet = /Load failed|Failed to fetch|NetworkError|network error/i.test(e.message || "");
@@ -567,8 +755,21 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
             答题卡收到了，但分数没记上。等下在群里告诉我一声，我补进去。
           </div>
         )}
+        {mode === "parent" && (
+          <BasicFeedbackCard
+            state={basicFb}
+            onRetake={() => {
+              setDone(null);
+              setBasicFb(null);
+            }}
+            onRetry={() => done.id && done.sid && triggerBasicFeedback(done.id, done.sid, setBasicFb)}
+          />
+        )}
         <button
-          onClick={() => setDone(null)}
+          onClick={() => {
+            setDone(null);
+            setBasicFb(null);
+          }}
           style={{ marginTop: 18, background: "transparent", border: "1px solid " + C.line, color: "#7a6a4a", borderRadius: 20, padding: "9px 22px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}
         >
           {mode === "teacher" ? "再补一份" : "还有一页要传"}
@@ -747,9 +948,135 @@ export default function ExamUpload({ mode = "parent", onUploaded }) {
           )}
 
           {mine && mine.count > 0 && (
-            <div style={{ background: "#f0f7ff", border: "1px solid #b8d8f0", borderRadius: 10, padding: "10px 14px", fontSize: 12.5, color: "#2a5a80", lineHeight: 1.9, marginBottom: 12 }}>
-              这个孩子已经传过 {mine.count} 份了（{mine.sheets.map((s) => s.examName || "未指定考试").join("、")}）。还有别的页没传的话，继续往下。
+            <div style={{ background: "#f0f7ff", border: "1px solid #b8d8f0", borderRadius: 10, padding: "10px 14px", fontSize: 12.5, color: "#2a5a80", lineHeight: 1.85, marginBottom: 12 }}>
+              <div>这个孩子已经传过 {mine.count} 份了。如果之前传的时候暂缺原卷，可以点下面按钮补看基础题提示：</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                {(mine.sheets || []).slice(0, 4).map((sh) => (
+                  <button
+                    key={sh.id}
+                    type="button"
+                    onClick={() => {
+                      if (mineFbId === sh.id && mineFbState && !mineFbState.loading) {
+                        setMineFbId("");
+                        setMineFbState(null);
+                        return;
+                      }
+                      setMineFbId(sh.id);
+                      triggerBasicFeedback(sh.id, sid, setMineFbState);
+                    }}
+                    style={{ background: "#fff", border: "1px solid #98c2e6", color: "#224e76", borderRadius: 8, padding: "5px 10px", fontSize: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 600 }}
+                  >
+                    {mineFbId === sh.id ? "收起" : `查看「${sh.examName || "本次"}」基础题提示`}
+                  </button>
+                ))}
+              </div>
+              {mineFbId && (
+                <BasicFeedbackCard
+                  state={mineFbState}
+                  onRetry={() => triggerBasicFeedback(mineFbId, sid, setMineFbState)}
+                />
+              )}
             </div>
+          )}
+
+          {/* 同校原卷状态提示（仅家长端，选好学校和考试后出现） */}
+          {mode === "parent" && paperCheck && !paperCheck.checking && (
+            paperCheck.hasPaper ? (
+              <div style={{ background: "#e8f5e8", border: "1px solid #a8d0a8", borderRadius: 10, padding: "10px 13px", fontSize: 12.5, color: "#2d6a2d", lineHeight: 1.75, marginBottom: 14 }}>
+                ✓ 后台已有「{studentSchool}」本次考试原卷，您只需上传孩子的答题卡即可。
+              </div>
+            ) : !skipPaper ? (
+              <div style={{ background: "#fdf8ec", border: "1px solid #e6cb88", borderRadius: 12, padding: "13px 13px", marginBottom: 14 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: "#5a3e10", marginBottom: 4 }}>
+                  后台暂缺「{studentSchool}」本次考试原卷（可选）
+                </div>
+                <div style={{ fontSize: 12, color: "#7a5e28", lineHeight: 1.8, marginBottom: 10 }}>
+                  如果手边刚好有试卷，麻烦顺手拍几页原卷（最多 6 页，可遮挡姓名），提交后就能立刻对照原卷帮您看基础题错因，同校后面上传的同学也不用再重复拍了。原卷仅彭老师和系统内部对照使用，不会展示给其他家长。
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => paperCamRef.current?.click()}
+                    disabled={!!busy || paperShots.length >= 6}
+                    style={{ flex: 1, minWidth: 110, background: "#fff", border: "1px solid #d8b460", color: "#5a3e10", borderRadius: 9, padding: "10px 8px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    📷 拍原卷
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => paperFileRef.current?.click()}
+                    disabled={!!busy || paperShots.length >= 6}
+                    style={{ flex: 1, minWidth: 110, background: "#fff", border: "1px solid #d8b460", color: "#5a3e10", borderRadius: 9, padding: "10px 8px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    🖼 选原卷照片
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSkipPaper(true);
+                      setPaperShots([]);
+                    }}
+                    style={{ width: "100%", background: "transparent", border: "1px dashed #d4bc84", color: "#8a7040", borderRadius: 9, padding: "8px 10px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}
+                  >
+                    手边暂时没有原卷，先只传答题卡 ›
+                  </button>
+                </div>
+                <input
+                  ref={paperCamRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    addPaperFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <input
+                  ref={paperFileRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    addPaperFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                {paperShots.length > 0 && (
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    {paperShots.map((ps, idx) => (
+                      <div key={idx} style={{ position: "relative", width: 72 }}>
+                        <img
+                          src={ps.preview}
+                          alt={`原卷第${idx + 1}页`}
+                          style={{ width: 72, height: 92, objectFit: "cover", borderRadius: 7, border: "1px solid #e0c888", display: "block" }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPaperShots((cur) => cur.filter((_, k) => k !== idx))}
+                          style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: 10, background: "#a04040", border: "2px solid #fff", color: "#fff", fontSize: 10, lineHeight: "16px", padding: 0, cursor: "pointer" }}
+                        >
+                          ✕
+                        </button>
+                        <div style={{ fontSize: 10, color: "#7a5e28", textAlign: "center", marginTop: 2 }}>原卷 {idx + 1}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: C.soft, border: "1px solid " + C.line, borderRadius: 10, padding: "8px 12px", fontSize: 12, color: C.dim, marginBottom: 14 }}>
+                <span>已跳过原卷，直接只传答题卡（原卷补齐后可回本页看提示）</span>
+                <button
+                  type="button"
+                  onClick={() => setSkipPaper(false)}
+                  style={{ background: "transparent", border: "none", color: "#8a6020", fontSize: 12, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit", flexShrink: 0 }}
+                >
+                  补拍原卷
+                </button>
+              </div>
+            )
           )}
 
           <div style={{ marginBottom: 16, background: C.soft, border: "1px solid " + C.line, borderRadius: 12, padding: "14px 13px" }}>
