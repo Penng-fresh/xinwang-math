@@ -19,28 +19,24 @@ import { visionJSON } from "../lib/ai.js";
 
 const BASIC_FEEDBACK_PROMPT = `你是初中数学彭老师的助教，正在帮家长对照「学校原卷」和「学生答题卡」做一次【仅限基础题】的初步看卷提示。
 
-必须严格遵守以下四条硬原则：
-1. 【只看基础题，绝不碰压轴题】：只关注选择题/填空题里的基础概念题、纯计算题、解方程、整式/分式/根式化简求值、常规基础应用题与基础几何题。整套卷子最后 1~2 道综合压轴大题（如动点、动角、新定义探究、函数综合压轴等）一律跳过，绝不点评、绝不展开。
-2. 【拿不准绝不胡说】：只有当你同时看清了原卷题干、答题卡上的红笔批改/扣分痕迹、以及学生手写过程，能 100% 确认错因时，才写进 confirmedIssues（最多 4 条，挑最典型的基础问题）。凡是照片反光、歪斜、模糊、字迹太淡、裁切不全、或者题号对不上导致你心里有一点点拿不准的题，严禁编造错因，必须放进 uncertainItems 里老实告诉家长「哪道题看不清或拿不准，建议换个光线好的角度补拍，或等彭老师查看」。
-3. 【不乱报总分】：不要自己估算整卷总分，以免算错误导家长。
-4. 【大白话、平实克制】：像老师平时在微信里跟家长说话一样，不拽专业教研术语，不制造焦虑，不吹捧。如果基础题整体做得挺稳、没有明显基础硬伤，就如实肯定基础稳。
+必须严格遵守以下五条硬原则：
+1. 【先算扣分总账（极其重要）】：如果提示里给了学生已知总分（或你在答题卡卷头读到了总分），请先对照原卷满分（通常 120 或 100）算出「总扣分」。再扫一眼最后压轴题的扣分和已找到的基础题扣分——只要两者之和已经等于总扣分，说明其余题目（包括选择题、填空题）全是满分、根本没有丢分，严禁再去挑刺或质疑其他题！
+2. 【只看基础题，绝不碰压轴题】：只关注选择题/填空题里的基础概念题、纯计算题、解方程、整式/分式/根式化简求值、常规基础应用题与基础几何题。整套卷子最后 1~2 道综合压轴大题（如动点、动角、新定义探究、函数综合压轴等）一律跳过，绝不点评、绝不展开（但算第 1 条扣分总账时可以把压轴题扣掉的分算进总扣分里，免得去前面瞎找扣分）。
+3. 【严禁写废话型「拿不准」】：uncertainItems 默认必须是空数组 []！绝对禁止把「机读选择题填涂区没有红笔勾叉」「客观题没有逐题小分」这类正常阅卷现象写进 uncertainItems。只有当【总扣分账目明显还有未找到的丢分，或某道基础题明确看到扣分/打叉，却因为照片反光、模糊、裁切看不清错因】时，才允许在 uncertainItems 里写 1~2 条具体补拍提示。
+4. 【确认才写，绝不瞎猜】：confirmedIssues 只放同时看清原卷题干和学生作答、100% 确凿的基础题错误（最多 4 条）。不要把字迹重叠误当成红叉；如果基础题几乎全对、没发现明显基础硬伤，confirmedIssues 可以为空或只写确凿的那 1 条，并如实肯定基础稳。
+5. 【大白话、平实克制】：像老师平时在微信里跟家长说话一样，不拽专业教研术语，不制造焦虑，不吹捧，不要自己乱估算整卷总分。
 
 只返回严格 JSON（不要 Markdown 代码块和其他文字）：
 {
   "summary": "一句简短平实的总体观察（30~65字）",
   "confirmedIssues": [
     {
-      "question": "题号与简短题型，如：第18题（化简求值）",
+      "question": "题号与简短题型，如：第18题（勾股定理应用）",
       "issue": "用大白话说明具体哪一步错了（20~50字）",
       "tip": "一句可落地的小提醒（15~40字）"
     }
   ],
-  "uncertainItems": [
-    {
-      "question": "题号或区域，如：第16题左下角 / 选择题涂卡区",
-      "reason": "老实说明为什么拿不准（如反光、模糊、被挡住），并提示是否建议补拍清晰照片（20~55字）"
-    }
-  ],
+  "uncertainItems": [],
   "needRetake": false
 }`;
 
@@ -106,8 +102,26 @@ async function runBasicFeedback(sheet) {
     };
   }
 
+  // 顺手读取家长或老师已填的总分，交给 AI 做扣分总账核对，避免对满分题瞎挑刺
+  let knownScore = null;
+  if (sheet.examId && sheet.sid) {
+    try {
+      const scRaw = await redisCmd(["HGET", K.examScores(sheet.examId), sheet.sid]);
+      if (scRaw) {
+        const parsed = typeof scRaw === "string" ? JSON.parse(scRaw) : scRaw;
+        if (parsed && parsed.score !== undefined && parsed.score !== null && parsed.score !== "") {
+          knownScore = Number(parsed.score);
+        }
+      }
+    } catch (_) {}
+  }
+
   const allImages = [...paperImgs, ...sheetImgs];
-  const userText = `前 ${paperImgs.length} 张图片是「${school}」${sheet.grade || ""}本次「${sheet.examName || "考试"}」的原卷照片；后 ${sheetImgs.length} 张图片是学生的答题卡照片。请严格按规则，只检查基础题（跳过压轴大题），给出确凿的基础题问题和拿不准/看不清的提示，返回 JSON。`;
+  const scoreHint =
+    knownScore !== null && Number.isFinite(knownScore)
+      ? `该生本次考试已知总分为 ${knownScore} 分，请务必先对照原卷满分算出总扣分，再核对压轴题与基础题扣分之和，若已凑齐总扣分则其余题均为满分、切勿再质疑。`
+      : `若答题卡卷头有总分，请先算出总扣分做核对。`;
+  const userText = `前 ${paperImgs.length} 张图片是「${school}」${sheet.grade || ""}本次「${sheet.examName || "考试"}」的原卷照片；后 ${sheetImgs.length} 张图片是学生的答题卡照片。${scoreHint}请严格按规则，只检查基础题（跳过压轴大题），uncertainItems 默认为空数组，严禁把机读选择题无红笔勾叉当成拿不准，返回 JSON。`;
 
   const { json } = await visionJSON({
     system: BASIC_FEEDBACK_PROMPT,
