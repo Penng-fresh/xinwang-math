@@ -225,12 +225,15 @@
 
     .canvas-box {
       position: relative;
-      flex: 1;
-      min-height: 300px;
+      flex: 1 1 0%;
+      min-height: 360px;
       background: #ffffff;
+      overflow: hidden;
     }
 
     #geoCanvas {
+      position: absolute;
+      inset: 0;
       display: block;
       width: 100%;
       height: 100%;
@@ -604,6 +607,7 @@
     @media (max-width: 860px) {
       html, body {
         height: auto;
+        overflow-x: hidden;
       }
 
       .app {
@@ -651,38 +655,41 @@
       }
 
       .legend-bar {
-        padding: 6px 10px;
-        font-size: 12px;
-        gap: 4px 10px;
+        padding: 5px 10px;
+        font-size: 11.5px;
+        gap: 3px 10px;
       }
 
-      /* 竖屏匹配图形高宽比，主体占满画布，消除大片两侧空白 */
+      /* 竖屏显式锁定高度并取消 flex-basis: 0%，根治 iOS/微信 canvas 高度塌陷留底白 */
       .canvas-box {
-        height: 46vh;
-        min-height: 300px;
-        max-height: 400px;
+        flex: none;
+        width: 100%;
+        height: 55vh;
+        min-height: 360px;
+        max-height: 460px;
       }
 
       .hud-strip {
-        padding: 7px 10px;
+        padding: 6px 9px;
+        gap: 4px 6px;
       }
 
       .hud-metrics {
-        gap: 10px;
-        font-size: 12.5px;
+        gap: 8px;
+        font-size: 12px;
       }
 
       .hud-area {
-        font-size: 15px;
+        font-size: 14.5px;
       }
 
       .hud-pill {
-        font-size: 11.5px;
-        padding: 3px 8px;
+        font-size: 11px;
+        padding: 3px 7px;
       }
 
       .slider-bar {
-        padding: 5px 12px;
+        padding: 4px 12px;
       }
 
       .slider-hint {
@@ -691,8 +698,13 @@
 
       .preset-strip {
         grid-template-columns: 1fr 1fr;
-        gap: 6px;
-        padding: 6px 10px 9px;
+        gap: 5px;
+        padding: 5px 8px 8px;
+      }
+
+      .preset-btn {
+        padding: 5px 4px;
+        font-size: 12px;
       }
 
       .sidebar {
@@ -746,7 +758,7 @@
           </div>
         </div>
 
-        <div class="canvas-box">
+        <div class="canvas-box" id="canvasBox">
           <canvas id="geoCanvas"></canvas>
         </div>
 
@@ -763,7 +775,7 @@
         <!-- 全宽大拇指滑块 -->
         <div class="slider-bar">
           <span class="slider-hint">拖动动点 E（横坐标 m）</span>
-          <input id="mSlider" class="slider-input" type="range" min="-4.0" max="2.1" step="0.01" value="1.4" aria-label="调整动点横坐标 m" />
+          <input id="mSlider" class="slider-input" type="range" min="-3.65" max="1.75" step="0.01" value="1.4" aria-label="调整动点横坐标 m" />
         </div>
 
         <!-- 4 个关键点一键定位（全部叠式分数） -->
@@ -881,8 +893,11 @@
 
   <script>
     (function () {
+      const canvasBox = document.getElementById("canvasBox");
       const canvas = document.getElementById("geoCanvas");
       const ctx = canvas.getContext("2d");
+      let cssW = 360;
+      let cssH = 380;
 
       const mSlider = document.getElementById("mSlider");
       const hudM = document.getElementById("hudM");
@@ -966,18 +981,18 @@
 
       // 紧致视口：围绕交点对称轴 x = -1 居中，最大化几何图形占比，消除四周大片空白
       function getTransform() {
-        const w = canvas.clientWidth;
-        const h = canvas.clientHeight;
+        const w = cssW || canvasBox.clientWidth || 360;
+        const h = cssH || canvasBox.clientHeight || 380;
         const isMobile = w < 520;
         const world = isMobile
-          ? { xmin: -4.15, xmax: 2.25, ymin: -2.35, ymax: 8.25 }
-          : { xmin: -4.5, xmax: 2.6, ymin: -2.5, ymax: 8.5 };
-        const padL = isMobile ? 12 : 24;
-        const padR = isMobile ? 12 : 24;
-        const padT = isMobile ? 12 : 18;
-        const padB = isMobile ? 14 : 20;
-        const uw = w - padL - padR;
-        const uh = h - padT - padB;
+          ? { xmin: -4.05, xmax: 2.35, ymin: -2.4, ymax: 8.45 }
+          : { xmin: -4.4, xmax: 2.6, ymin: -2.4, ymax: 8.5 };
+        const padL = isMobile ? 8 : 22;
+        const padR = isMobile ? 8 : 22;
+        const padT = isMobile ? 8 : 16;
+        const padB = isMobile ? 8 : 16;
+        const uw = Math.max(100, w - padL - padR);
+        const uh = Math.max(100, h - padT - padB);
         const rx = world.xmax - world.xmin;
         const ry = world.ymax - world.ymin;
         const scale = Math.min(uw / rx, uh / ry);
@@ -995,10 +1010,15 @@
       }
 
       function resizeCanvas() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = canvas.clientWidth;
-        const h = canvas.clientHeight;
+        const rect = canvasBox.getBoundingClientRect();
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
         if (!w || !h) return;
+        cssW = w;
+        cssH = h;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1270,13 +1290,13 @@
         ctx.stroke();
         ctx.restore();
 
-        drawLabel(t, "l₁", t.toX(0.65), t.toY(6.9), "#1d4ed8", 13);
-        drawLabel(t, "l₂", t.toX(1.7), t.toY(0.9), "#059669", 13);
+        drawLabel(t, "l₁", t.toX(0.62) + 8, t.toY(6.25), "#1d4ed8", 13);
+        drawLabel(t, "l₂", t.toX(2.55) + 6, t.toY(-0.55), "#059669", 13);
 
         // 8. 水平宽标记（真叠式分数 5/2）
         if (chkWidth.checked) {
           ctx.save();
-          const yBrace = t.toY(-1.05);
+          const yBrace = t.toY(-0.85);
           const xA = t.toX(A.x);
           const xB = t.toX(B.x);
           ctx.strokeStyle = "#7c3aed";
@@ -1430,7 +1450,7 @@
       }
 
       function setM(val) {
-        let clamped = Math.max(-4.0, Math.min(2.1, val));
+        let clamped = Math.max(-3.65, Math.min(1.75, val));
         if (Math.abs(clamped - SOL1) < 0.05) clamped = SOL1;
         else if (Math.abs(clamped - SOL2) < 0.05) clamped = SOL2;
         else if (Math.abs(clamped - (-1)) < 0.04) clamped = -1;
@@ -1512,8 +1532,8 @@
         }
         const prev = m;
         m += playDir * 0.016;
-        if (m <= -3.8) { m = -3.8; playDir = 1; }
-        if (m >= 1.9) { m = 1.9; playDir = -1; }
+        if (m <= -3.6) { m = -3.6; playDir = 1; }
+        if (m >= 1.65) { m = 1.65; playDir = -1; }
 
         [SOL1, -1, SOL2].forEach((key) => {
           if ((prev - key) * (m - key) <= 0 && Math.abs(prev - key) > 1e-4) {
@@ -1552,8 +1572,13 @@
         render();
       });
 
+      if (typeof ResizeObserver !== "undefined") {
+        new ResizeObserver(() => resizeCanvas()).observe(canvasBox);
+      }
       window.addEventListener("resize", resizeCanvas);
+      window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 120));
       resizeCanvas();
+      requestAnimationFrame(resizeCanvas);
     })();
   </script>
 </body>
