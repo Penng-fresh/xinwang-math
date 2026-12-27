@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>初二同步 · 平行线拐点模型（猪蹄 · 铅笔）动态演示</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --panel: #ffffff;
+      --border: #dbe2ec;
+      --ink: #0f172a;
+      --muted: #475569;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --orange: #d97706;
+      --orange-soft: #fffbeb;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --purple: #6d28d9;
+      --purple-soft: #f5f3ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* 顶部栏 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: #1e293b;
+      color: #f8fafc;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .back-link {
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .back-link:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .title-wrap {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .title-main {
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .title-sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 主体双栏（电脑端） */
+    .main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      gap: 12px;
+      padding: 12px;
+      overflow: hidden;
+    }
+
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      gap: 10px;
+    }
+
+    /* 实时结论状态条 */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .mode-m {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .mode-p {
+      background: var(--purple-soft);
+      color: var(--purple);
+    }
+
+    .mode-mid {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .live-eq {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .c-blue { color: var(--blue); }
+    .c-orange { color: var(--orange); }
+    .c-purple { color: var(--purple); }
+    .c-green { color: var(--green); }
+
+    /* 画布外框（电脑端 flex: 1，手机端覆盖为显式高度防塌陷） */
+    .canvas-box {
+      position: relative;
+      flex: 1;
+      min-height: 300px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    #geoCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #geoCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    .canvas-hint {
+      position: absolute;
+      left: 12px;
+      top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.88);
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+
+    /* 控制条 */
+    .ctrl-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .slider-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      height: 6px;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn:hover {
+      background: #eef2ff;
+      border-color: #93c5fd;
+    }
+
+    .btn.active {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+
+    .btn.aux-on {
+      background: #059669;
+      color: #fff;
+      border-color: #059669;
+    }
+
+    /* 右侧讲解栏 */
+    .side-col {
+      width: 350px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #1e3a5f;
+      margin: 0 0 8px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .essence-box {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: #78350f;
+      font-weight: 600;
+    }
+
+    .step-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #334155;
+    }
+
+    .step-list li {
+      padding-left: 4px;
+    }
+
+    .step-tag {
+      display: inline-block;
+      font-weight: 800;
+      color: var(--blue);
+      margin-right: 4px;
+    }
+
+    .proof-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      line-height: 1.68;
+      color: var(--ink);
+    }
+
+    .proof-box .line {
+      margin: 0;
+    }
+
+    /* 手机竖屏与微信端自适应 */
+    @media (max-width: 900px) {
+      html, body {
+        height: auto;
+        overflow-y: auto;
+        overflow-x: hidden;
+        max-width: 100vw;
+      }
+
+      .app {
+        height: auto;
+        min-height: 100vh;
+        overflow-x: hidden;
+        max-width: 100vw;
+      }
+
+      .topbar {
+        padding: 8px 12px;
+      }
+
+      .title-main {
+        font-size: 14.5px;
+      }
+
+      .title-sub {
+        display: none;
+      }
+
+      .main {
+        flex-direction: column;
+        padding: 8px;
+        gap: 8px;
+        overflow: visible;
+      }
+
+      .stage-col {
+        flex: none;
+        gap: 8px;
+      }
+
+      .status-bar {
+        padding: 8px 10px;
+        gap: 6px;
+      }
+
+      .live-eq {
+        font-size: 13.5px;
+      }
+
+      /* iOS/微信防塌陷硬规 */
+      .canvas-box {
+        flex: none;
+        width: 100%;
+        height: 46vh;
+        min-height: 300px;
+        max-height: 390px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .ctrl-card {
+        padding: 9px 10px;
+        gap: 8px;
+      }
+
+      .btn {
+        padding: 7px 10px;
+        font-size: 12.5px;
+        flex: 1 1 auto;
+        text-align: center;
+      }
+
+      .side-col {
+        width: 100%;
+        overflow: visible;
+        padding-right: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <a class="back-link" href="/?page=demos">← 返回课件</a>
+        <div class="title-wrap">
+          <div class="title-main">平行线拐点模型（猪蹄 · 铅笔）</div>
+          <div class="title-sub">八上第七章《平行线的证明》 · 拖动拐点 E，一招看透辅助线本质</div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stage-col">
+        <div class="status-bar">
+          <span id="modeBadge" class="mode-badge mode-m">猪蹄型（内错角相等）</span>
+          <div id="liveEq" class="live-eq"></div>
+        </div>
+
+        <div class="canvas-box" id="canvasBox">
+          <canvas id="geoCanvas"></canvas>
+          <div class="canvas-hint">拖动红点 E 左右移动，或拖动下方滑块</div>
+        </div>
+
+        <div class="ctrl-card">
+          <div class="slider-row">
+            <span class="slider-label">拐点 E 位置</span>
+            <input id="sliderX" type="range" min="-140" max="155" step="1" value="105" />
+          </div>
+          <div class="btn-row">
+            <button id="btnAux" class="btn aux-on" type="button">辅助线 EF ∥ AB：开</button>
+            <button id="btnM" class="btn active" type="button">猪蹄型（例题 35°+50°）</button>
+            <button id="btnP" class="btn" type="button">铅笔型（和为 360°）</button>
+            <button id="btnAnim" class="btn" type="button">▶ 连续变形演示</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <div class="card">
+          <h2 class="card-title">一句话抓住本质</h2>
+          <div class="essence-box">
+            不管叫“猪蹄”还是“铅笔”，本质都一样：<strong>两平行线之间夹着一个拐点</strong>。唯一要做的动作只有一件事——<strong>过拐点作已知直线的平行线</strong>，把拐角劈成上下两半，各自去认亲！
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">拿到题三步走</h2>
+          <ul class="step-list">
+            <li><span class="step-tag">① 看什么</span>先找图里有没有“两条平行线 + 中间折出来的拐点”。</li>
+            <li><span class="step-tag">② 怎么想</span>上下两角隔太远够不着，就过拐点拉一条平行线当桥梁，把中间大角拆成上、下两小角。</li>
+            <li><span class="step-tag">③ 怎么用</span>拐点往里凹（猪蹄），上下都是<strong class="c-blue">内错角相等</strong>，所以<strong>中间拐角 = 上角 + 下角</strong>；拐点往外凸（铅笔），上下都是<strong class="c-purple">同旁内角互补</strong>，两个 180° 相加，所以<strong>三只角之和 = 360°</strong>。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" id="proofTitle">标准 5 行答题示范（猪蹄型）</h2>
+          <div class="proof-box" id="proofBox"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("geoCanvas");
+      const box = document.getElementById("canvasBox");
+      const ctx = canvas.getContext("2d");
+
+      const sliderX = document.getElementById("sliderX");
+      const btnAux = document.getElementById("btnAux");
+      const btnM = document.getElementById("btnM");
+      const btnP = document.getElementById("btnP");
+      const btnAnim = document.getElementById("btnAnim");
+      const modeBadge = document.getElementById("modeBadge");
+      const liveEq = document.getElementById("liveEq");
+      const proofTitle = document.getElementById("proofTitle");
+      const proofBox = document.getElementById("proofBox");
+
+      // 逻辑坐标系：中心在 (0, 0)，A=(-60, -90), B=(180, -90), C=(-60, 90), D=(180, 90)
+      // 注意：Canvas y 轴向下，上方线 AB 在 y = -90，下方线 CD 在 y = +90
+      // 点 A、C 固定在 x = -30；拐点 E 在 (ex, ey)，初始对应 ∠A=35°, ∠C=50°
+      // 计算使得 ∠A≈35°, ∠C≈50° 的精确坐标：
+      // 设 AB 在 y = -90, CD 在 y = 90 (总高 180)
+      // 若 dx = ex - ax > 0：tan(A) = (ey - (-90))/dx, tan(C) = (90 - ey)/dx
+      // 取 A=35°, C=50° -> tan(35°)=0.7002, tan(50°)=1.1918, sum=1.8920
+      // dx = 180 / 1.8920 = 95.14, ey = -90 + 95.14*0.7002 = -23.4
+      const AX = -25;
+      const BX = 175;
+      const Y_TOP = -88;
+      const Y_BOT = 88;
+      const H = Y_BOT - Y_TOP; // 176
+
+      const state = {
+        ex: AX + 93,   // 对应猪蹄型 ∠A≈35°, ∠C≈50°
+        ey: -23,
+        showAux: true,
+        dragging: false,
+        animating: false,
+        animPhase: 0,
+        lastTs: 0,
+      };
+
+      let view = { w: 600, h: 360, scale: 1, ox: 300, oy: 180 };
+
+      function toScreen(lx, ly) {
+        return {
+          x: view.ox + lx * view.scale,
+          y: view.oy + ly * view.scale,
+        };
+      }
+
+      function toLogic(sx, sy) {
+        return {
+          x: (sx - view.ox) / view.scale,
+          y: (sy - view.oy) / view.scale,
+        };
+      }
+
+      function resizeCanvas() {
+        const rect = box.getBoundingClientRect();
+        const w = Math.max(260, Math.round(rect.width));
+        const h = Math.max(240, Math.round(rect.height));
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // 逻辑显示范围：x in [-195, 205] (宽 400), y in [-132, 132] (高 264)
+        const sx = (w - 28) / 400;
+        const sy = (h - 28) / 264;
+        view.w = w;
+        view.h = h;
+        view.scale = Math.min(sx, sy);
+        view.ox = w * 0.5 - 5 * view.scale;
+        view.oy = h * 0.5 + 4 * view.scale;
+        render();
+      }
+
+      function clampE(lx, ly) {
+        state.ex = Math.max(-165, Math.min(130, lx));
+        state.ey = Math.max(Y_TOP + 34, Math.min(Y_BOT - 34, ly));
+        sliderX.value = Math.round(state.ex - AX);
+      }
+
+      function computeAngles() {
+        const dx = state.ex - AX;
+        const dyTop = state.ey - Y_TOP; // > 0
+        const dyBot = Y_BOT - state.ey; // > 0
+
+        // 向量 AB = (1, 0), 向量 AE = (dx, dyTop)
+        const angA = Math.atan2(dyTop, dx) * 180 / Math.PI; // (0, 180)
+        // 向量 CD = (1, 0), 向量 CE = (dx, -dyBot) -> 夹角大小
+        const angC = Math.atan2(dyBot, dx) * 180 / Math.PI; // (0, 180)
+
+        let mode = "m";
+        if (Math.abs(dx) < 3) {
+          mode = "mid";
+        } else if (dx < 0) {
+          mode = "p";
+        }
+
+        const aDeg = Math.round(angA);
+        const cDeg = Math.round(angC);
+        let eDeg, topPart, botPart;
+        if (mode === "m") {
+          topPart = aDeg;
+          botPart = cDeg;
+          eDeg = topPart + botPart;
+        } else if (mode === "p") {
+          topPart = 180 - aDeg;
+          botPart = 180 - cDeg;
+          eDeg = topPart + botPart; // 保证 aDeg + eDeg + cDeg = 360
+        } else {
+          topPart = 90;
+          botPart = 90;
+          eDeg = 180;
+        }
+
+        return { mode, dx, aDeg, cDeg, eDeg, topPart, botPart, angA, angC };
+      }
+
+      function drawArrow(x, y, dir, color) {
+        const s = 6;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x - dir * s, y - s * 0.65);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x - dir * s, y + s * 0.65);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawAngleSector(cx, cy, r, startRad, endRad, fill, stroke) {
+        // 沿最短圆弧画扇形
+        let diff = endRad - startRad;
+        while (diff <= -Math.PI) diff += 2 * Math.PI;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        const ccw = diff < 0;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, startRad, startRad + diff, ccw);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, startRad, startRad + diff, ccw);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        return startRad + diff * 0.5;
+      }
+
+      function drawLabel(text, x, y, color, bg) {
+        ctx.save();
+        ctx.font = "700 13px 'Microsoft YaHei', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        if (bg) {
+          const m = ctx.measureText(text);
+          const pw = m.width + 10;
+          const ph = 20;
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, 5);
+          ctx.fill();
+        }
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+
+      function updateSidePanel(info) {
+        if (info.mode === "m") {
+          modeBadge.className = "mode-badge mode-m";
+          modeBadge.textContent = "猪蹄型（内错角相等）";
+          liveEq.innerHTML =
+            `<span class="c-blue">∠A (${info.aDeg}°)</span> + <span class="c-orange">∠C (${info.cDeg}°)</span> = <strong>∠AEC (${info.eDeg}°)</strong>`;
+          proofTitle.textContent = "标准 5 行答题示范（猪蹄型）";
+          proofBox.innerHTML = `
+            <p class="line">过点 E 向左作射线 EF ∥ AB。</p>
+            <p class="line">∵ AB ∥ CD，EF ∥ AB，∴ EF ∥ CD。</p>
+            <p class="line">∵ EF ∥ AB，∴ <span class="c-blue">∠1 = ∠A = ${info.aDeg}°</span>（内错角相等）。</p>
+            <p class="line">∵ EF ∥ CD，∴ <span class="c-orange">∠2 = ∠C = ${info.cDeg}°</span>（内错角相等）。</p>
+            <p class="line">∴ <strong>∠AEC = ∠1 + ∠2 = ${info.aDeg}° + ${info.cDeg}° = ${info.eDeg}°</strong>。</p>
+          `;
+        } else if (info.mode === "p") {
+          modeBadge.className = "mode-badge mode-p";
+          modeBadge.textContent = "铅笔型（同旁内角互补）";
+          liveEq.innerHTML =
+            `<span class="c-blue">∠A (${info.aDeg}°)</span> + <strong>∠AEC (${info.eDeg}°)</strong> + <span class="c-orange">∠C (${info.cDeg}°)</span> = <strong class="c-purple">360°</strong>`;
+          proofTitle.textContent = "标准 5 行答题示范（铅笔型）";
+          proofBox.innerHTML = `
+            <p class="line">过点 E 向右作射线 EF ∥ AB。</p>
+            <p class="line">∵ AB ∥ CD，EF ∥ AB，∴ EF ∥ CD。</p>
+            <p class="line">∵ EF ∥ AB，∴ <span class="c-blue">∠A + ∠1 = 180°</span>（同旁内角互补）。</p>
+            <p class="line">∵ EF ∥ CD，∴ <span class="c-orange">∠C + ∠2 = 180°</span>（同旁内角互补）。</p>
+            <p class="line">∴ <strong>∠A + ∠AEC + ∠C = 180° + 180° = 360°</strong>。</p>
+          `;
+        } else {
+          modeBadge.className = "mode-badge mode-mid";
+          modeBadge.textContent = "临界状态（三点共线）";
+          liveEq.innerHTML = `∠A (90°) + ∠C (90°) = ∠AEC (180°)`;
+          proofTitle.textContent = "临界切换瞬间";
+          proofBox.innerHTML = `
+            <p class="line">此时点 E 正好落在垂线段 AC 上。</p>
+            <p class="line">往右滑进两条平行线里面 → <strong>猪蹄型</strong>（内错角相加）；</p>
+            <p class="line">往左滑到外面 → <strong>铅笔型</strong>（同旁内角凑 360°）。</p>
+          `;
+        }
+      }
+
+      function render() {
+        const info = computeAngles();
+        updateSidePanel(info);
+
+        ctx.clearRect(0, 0, view.w, view.h);
+
+        const A = toScreen(AX, Y_TOP);
+        const B = toScreen(BX, Y_TOP);
+        const C = toScreen(AX, Y_BOT);
+        const D = toScreen(BX, Y_BOT);
+        const E = toScreen(state.ex, state.ey);
+
+        // 1. 平行线 AB, CD
+        ctx.save();
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+        ctx.moveTo(C.x, C.y); ctx.lineTo(D.x, D.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // 平行箭头标记
+        drawArrow((A.x + B.x) * 0.5 + 30, A.y, 1, "#334155");
+        drawArrow((C.x + D.x) * 0.5 + 30, C.y, 1, "#334155");
+
+        // 2. 辅助线 EF (过 E 作平行线)
+        let F = null;
+        if (state.showAux && info.mode !== "mid") {
+          const dir = info.mode === "m" ? -1 : 1; // 猪蹄向左伸，铅笔向右伸
+          const fxLogic = dir < 0 ? Math.min(AX - 65, state.ex - 110) : Math.max(BX - 20, state.ex + 135);
+          F = toScreen(fxLogic, state.ey);
+
+          ctx.save();
+          ctx.strokeStyle = "#059669";
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(E.x, E.y);
+          ctx.lineTo(F.x, F.y);
+          ctx.stroke();
+          ctx.restore();
+
+          drawArrow((E.x + F.x) * 0.5, E.y, 1, "#059669");
+          drawLabel("F", F.x + dir * 13, F.y, "#059669");
+        }
+
+        // 3. 角度扇形高亮
+        const rA = 28;
+        const rE = 34;
+        const radAE = Math.atan2(E.y - A.y, E.x - A.x); // 0..PI
+        const radCE = Math.atan2(E.y - C.y, E.x - C.x); // -PI..0
+        const radEA = Math.atan2(A.y - E.y, A.x - E.x);
+        const radEC = Math.atan2(C.y - E.y, C.x - E.x);
+
+        // ∠A (蓝)
+        const midA = drawAngleSector(A.x, A.y, rA, 0, radAE, "rgba(29, 78, 216, 0.16)", "#1d4ed8");
+        drawLabel(`${info.aDeg}°`, A.x + Math.cos(midA) * (rA + 18), A.y + Math.sin(midA) * (rA + 16), "#1d4ed8", "rgba(255,255,255,0.86)");
+
+        // ∠C (橙)
+        const midC = drawAngleSector(C.x, C.y, rA, 0, radCE, "rgba(217, 119, 6, 0.16)", "#d97706");
+        drawLabel(`${info.cDeg}°`, C.x + Math.cos(midC) * (rA + 18), C.y + Math.sin(midC) * (rA + 16), "#d97706", "rgba(255,255,255,0.86)");
+
+        // 点 E 处的角
+        if (state.showAux && info.mode !== "mid") {
+          const radEF = info.mode === "m" ? Math.PI : 0;
+          const mid1 = drawAngleSector(E.x, E.y, rE, radEA, radEF, "rgba(29, 78, 216, 0.18)", "#1d4ed8");
+          const mid2 = drawAngleSector(E.x, E.y, rE, radEC, radEF, "rgba(217, 119, 6, 0.18)", "#d97706");
+          drawLabel(`∠1=${info.topPart}°`, E.x + Math.cos(mid1) * (rE + 34), E.y + Math.sin(mid1) * (rE + 18) - 2, "#1d4ed8", "rgba(255,255,255,0.92)");
+          drawLabel(`∠2=${info.botPart}°`, E.x + Math.cos(mid2) * (rE + 34), E.y + Math.sin(mid2) * (rE + 18) + 2, "#d97706", "rgba(255,255,255,0.92)");
+        } else if (info.mode !== "mid") {
+          // 未开辅助线时，整体画出 ∠AEC
+          const midE = drawAngleSector(E.x, E.y, rE, radEA, radEC, "rgba(109, 40, 217, 0.16)", "#6d28d9");
+          drawLabel(`${info.eDeg}°`, E.x + Math.cos(midE) * (rE + 22), E.y + Math.sin(midE) * (rE + 18), "#6d28d9", "rgba(255,255,255,0.9)");
+        }
+
+        // 4. 折线 AE, CE
+        ctx.save();
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y); ctx.lineTo(E.x, E.y); ctx.lineTo(C.x, C.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // 5. 关键点与字母
+        function drawDot(pt, color, r) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawDot(A, "#1e293b", 4.5);
+        drawDot(C, "#1e293b", 4.5);
+        drawDot(E, "#dc2626", 7.5);
+
+        drawLabel("A", A.x - 10, A.y - 14, "#0f172a");
+        drawLabel("B", B.x + 12, B.y, "#0f172a");
+        drawLabel("C", C.x - 10, C.y + 15, "#0f172a");
+        drawLabel("D", D.x + 12, D.y, "#0f172a");
+        const eLabelOff = info.mode === "m" ? 17 : -17;
+        drawLabel("E", E.x + eLabelOff, E.y, "#dc2626");
+      }
+
+      // 交互：鼠标 / 触控直接拖动拐点 E
+      function getPointerPos(ev) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+        const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+      }
+
+      function onDown(ev) {
+        const p = getPointerPos(ev);
+        const E = toScreen(state.ex, state.ey);
+        if (Math.hypot(p.x - E.x, p.y - E.y) <= 36) {
+          stopAnim();
+          state.dragging = true;
+          canvas.classList.add("dragging");
+          ev.preventDefault();
+        }
+      }
+
+      function onMove(ev) {
+        if (!state.dragging) return;
+        const p = getPointerPos(ev);
+        const lg = toLogic(p.x, p.y);
+        clampE(lg.x, lg.y);
+        btnM.classList.remove("active");
+        btnP.classList.remove("active");
+        render();
+        ev.preventDefault();
+      }
+
+      function onUp() {
+        state.dragging = false;
+        canvas.classList.remove("dragging");
+      }
+
+      canvas.addEventListener("mousedown", onDown);
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+      canvas.addEventListener("touchstart", onDown, { passive: false });
+      window.addEventListener("touchmove", onMove, { passive: false });
+      window.addEventListener("touchend", onUp);
+
+      // 滑块与按钮
+      sliderX.addEventListener("input", () => {
+        stopAnim();
+        state.ex = AX + Number(sliderX.value);
+        btnM.classList.remove("active");
+        btnP.classList.remove("active");
+        render();
+      });
+
+      btnAux.addEventListener("click", () => {
+        state.showAux = !state.showAux;
+        btnAux.textContent = state.showAux ? "辅助线 EF ∥ AB：开" : "辅助线 EF ∥ AB：关";
+        btnAux.classList.toggle("aux-on", state.showAux);
+        render();
+      });
+
+      btnM.addEventListener("click", () => {
+        stopAnim();
+        clampE(AX + 93, -23); // 35° + 50° = 85°
+        btnM.classList.add("active");
+        btnP.classList.remove("active");
+        render();
+      });
+
+      btnP.addEventListener("click", () => {
+        stopAnim();
+        clampE(AX - 76, -8); // 铅笔型 约 130° + 105° + 125° = 360°
+        btnP.classList.add("active");
+        btnM.classList.remove("active");
+        render();
+      });
+
+      function stopAnim() {
+        state.animating = false;
+        btnAnim.textContent = "▶ 连续变形演示";
+        btnAnim.classList.remove("active");
+      }
+
+      function animLoop(ts) {
+        if (!state.animating) return;
+        if (!state.lastTs) state.lastTs = ts;
+        const dt = (ts - state.lastTs) / 1000;
+        state.lastTs = ts;
+        state.animPhase += dt * 1.15;
+        const offset = Math.cos(state.animPhase) * 105; // 在 [-105, +105] 之间平滑往返
+        clampE(AX + offset, -12);
+        render();
+        requestAnimationFrame(animLoop);
+      }
+
+      btnAnim.addEventListener("click", () => {
+        if (state.animating) {
+          stopAnim();
+        } else {
+          state.animating = true;
+          state.lastTs = 0;
+          state.animPhase = 0;
+          btnAnim.textContent = "⏸ 暂停演示";
+          btnAnim.classList.add("active");
+          btnM.classList.remove("active");
+          btnP.classList.remove("active");
+          requestAnimationFrame(animLoop);
+        }
+      });
+
+      // ResizeObserver + orientationchange 防 iOS/微信塌陷
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => resizeCanvas()).observe(box);
+      }
+      window.addEventListener("resize", resizeCanvas);
+      window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 200));
+
+      clampE(AX + 93, -23);
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>

@@ -65,6 +65,13 @@ const PHILOSOPHY = [
 const DEMOS = [
   {
     grade: "初二",
+    tag: "初二 · 第七章",
+    title: "平行线拐点模型（猪蹄 · 铅笔）",
+    desc: "拖动拐点 E 在猪蹄型与铅笔型间自由切换，一键显示过拐点平行线，直观看懂内错角与同旁内角转化。",
+    href: "/demos/parallel-inflection.html",
+  },
+  {
+    grade: "初二",
     tag: "初二 · 第16课",
     title: "一次函数动点铅锤法（双解演示）",
     desc: "拖动直线上的动点观察铅锤高上下反转，直观理解面积定值 9 为何必须加绝对值出双解。",
