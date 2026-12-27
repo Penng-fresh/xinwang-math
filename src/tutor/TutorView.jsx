@@ -812,10 +812,11 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
               </div>
             )}
 
-            <div style={{ background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontSize: 12.5, color: "#7a5a20", lineHeight: 1.8 }}>
-              <div>💡 <b>启发式讲题说明：</b>建议常规题先想 5 分钟、压轴大题先自己在纸上画图憋够 10 分钟再拍。AI 助教不会直接扔答案，而是按对应年级课标慢放引导；追问时可随手拍草稿纸。提问记录会同步给彭老师。</div>
-              <div style={{ marginTop: 4, paddingTop: 4, borderTop: "1px dashed #e2c57a", color: "#8a4a12" }}>
-                📌 <b>提醒：</b>本页用于拍<b>单道不会的题</b>问思路；<b>交本周课后作业</b>请点家长群里的专属作业链接，不要拍在这里。
+            <div style={{ background: "#fdf3dc", border: "1px solid #e8c870", borderRadius: 10, padding: "11px 14px", marginBottom: 14, fontSize: 12.5, color: "#4a3a20", lineHeight: 1.85 }}>
+              <div>卡顿和迟疑，本就是把题想明白的必经过程。AI 可以轻易帮你跨过去，但直接拿到结果，丢掉的恰恰是最核心的思考过程。</div>
+              <div style={{ marginTop: 4 }}>知识可以被压缩，思考的过程不能被压缩，也无人能代劳。拍照前先自己想几分钟，别只问「这题不会」，试着说出你已想到的思路和具体卡点，让 AI 顺着你的思考往下提示。</div>
+              <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px dashed #e2c57a", fontSize: 12, color: "#8a4a12", lineHeight: 1.7 }}>
+                📌 <b>说明：</b>本页用于拍<b>单道卡壳的题</b>问思路（可随手拍草稿追问，记录同步彭老师）；<b>交本周课后作业</b>请点家长群专属作业链接，不要拍在这里。
               </div>
             </div>
 
@@ -1046,7 +1047,7 @@ export default function TutorView({ onSwitchGrade, onSwitchDemos, onGoExam, pref
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="选填：点上方标签或补充卡在哪一问（如：第(2)问算到一半卡住了）"
+                  placeholder="选填：写下你已想到的思路或具体卡在哪一步（比只写「不会」更有效）"
                   style={{ width: "100%", background: "#faf6ee", border: "1px solid #d8c8a0", borderRadius: 10, padding: "10px 14px", fontSize: 13.5, color: "#2a2218", outline: "none", boxSizing: "border-box", fontFamily: "inherit" }}
                 />
               </div>
