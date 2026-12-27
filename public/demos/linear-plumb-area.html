@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>初二第16课 · 一次函数动点铅锤法与双解演示</title>
   <style>
     :root {
@@ -19,7 +19,6 @@
       --orange-soft: #fff7ed;
       --red: #dc2626;
       --red-soft: #fef2f2;
-      --amber: #d97706;
     }
 
     * {
@@ -34,7 +33,7 @@
       height: 100%;
       background: var(--bg);
       color: var(--ink);
-      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
 
     .app {
@@ -45,13 +44,13 @@
       overflow: hidden;
     }
 
-    /* 顶部栏 */
+    /* 顶部导航栏 */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 10px 18px;
+      gap: 10px;
+      padding: 10px 16px;
       background: #1e293b;
       color: #f8fafc;
       flex-shrink: 0;
@@ -60,19 +59,21 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       min-width: 0;
+      flex: 1;
     }
 
     .back-link {
-      color: #cbd5e1;
+      color: #e2e8f0;
       text-decoration: none;
       font-size: 13px;
-      padding: 6px 11px;
+      font-weight: 600;
+      padding: 5px 10px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.24);
       white-space: nowrap;
-      transition: background 0.15s;
+      flex-shrink: 0;
     }
 
     .back-link:hover {
@@ -82,12 +83,12 @@
 
     .title-wrap {
       min-width: 0;
+      flex: 1;
     }
 
     .title-main {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
-      letter-spacing: 0.3px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -101,7 +102,7 @@
 
     .top-actions {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       flex-shrink: 0;
     }
 
@@ -109,12 +110,12 @@
       border: 1.5px solid rgba(255, 255, 255, 0.28);
       background: rgba(255, 255, 255, 0.1);
       color: #fff;
-      padding: 7px 14px;
+      padding: 6px 12px;
       border-radius: 9px;
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      transition: all 0.15s;
+      white-space: nowrap;
     }
 
     .btn-top:hover {
@@ -127,7 +128,7 @@
       color: #0f172a;
     }
 
-    /* 主体区域 */
+    /* 主体双栏（电脑端左右，手机端上下） */
     .main {
       display: flex;
       flex: 1;
@@ -151,7 +152,8 @@
     .canvas-box {
       position: relative;
       flex: 1;
-      min-height: 300px;
+      min-height: 280px;
+      background: #ffffff;
     }
 
     #geoCanvas {
@@ -166,129 +168,164 @@
       cursor: grabbing;
     }
 
-    .float-hint {
-      position: absolute;
-      left: 12px;
-      top: 12px;
-      background: rgba(255, 247, 237, 0.94);
-      border: 1.5px solid #fdba74;
-      color: #9a3412;
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      pointer-events: none;
-      box-shadow: 0 2px 8px rgba(234, 88, 12, 0.12);
-    }
-
-    .hit-badge {
-      position: absolute;
-      right: 14px;
-      top: 12px;
-      background: #059669;
-      color: #fff;
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 800;
-      box-shadow: 0 3px 12px rgba(5, 150, 105, 0.35);
-      opacity: 0;
-      transform: translateY(-4px);
-      transition: all 0.2s ease;
-      pointer-events: none;
-    }
-
-    .hit-badge.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* 底部滑块栏 */
-    .slider-bar {
+    /* 画布下方紧凑实时 HUD 状态条（手机首屏直接可见，不遮挡画布） */
+    .hud-strip {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 11px 16px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 14px;
       background: #f8fafc;
-      border-top: 1.5px solid var(--border);
+      border-top: 1px solid var(--border);
       flex-shrink: 0;
     }
 
-    .slider-label {
-      font-size: 15px;
-      font-weight: 800;
+    .hud-metrics {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-metrics span b {
       color: var(--ink);
+    }
+
+    .hud-area {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--orange);
+    }
+
+    .hud-area.flip {
+      color: var(--red);
+    }
+
+    .hud-area.hit {
+      color: var(--green);
+    }
+
+    .hud-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1.5px solid;
       white-space: nowrap;
-      min-width: 108px;
+    }
+
+    .hud-pill.pos {
+      background: var(--orange-soft);
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+
+    .hud-pill.neg {
+      background: var(--red-soft);
+      border-color: #fca5a5;
+      color: #991b1b;
+    }
+
+    .hud-pill.zero {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+
+    .hud-pill.hit {
+      background: var(--green);
+      border-color: var(--green);
+      color: #ffffff;
+    }
+
+    /* 触控友好滑块条 */
+    .slider-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      background: #ffffff;
+      border-top: 1px solid #e2e8f0;
+      flex-shrink: 0;
+    }
+
+    .slider-hint {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
     }
 
     .slider-input {
       flex: 1;
-      height: 10px;
-      accent-color: var(--orange);
+      width: 100%;
+      height: 28px;
+      margin: 0;
+      background: transparent;
+      -webkit-appearance: none;
+      appearance: none;
       cursor: pointer;
     }
 
-    .slider-bounds {
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 600;
-      white-space: nowrap;
+    .slider-input::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
     }
 
-    /* 右侧信息与控制栏 */
-    .sidebar {
-      width: 390px;
-      flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      overflow-y: auto;
-      padding-right: 2px;
+    .slider-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--orange);
+      border: 3px solid #ffffff;
+      box-shadow: 0 1px 6px rgba(15, 23, 42, 0.28);
+      margin-top: -8px;
     }
 
-    .card {
-      background: var(--panel);
-      border: 1.5px solid var(--border);
-      border-radius: 14px;
-      padding: 14px 15px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    .slider-input::-moz-range-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
     }
 
-    .card-title {
-      font-size: 15px;
-      font-weight: 800;
-      color: var(--ink);
-      margin: 0 0 8px 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+    .slider-input::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--orange);
+      border: 3px solid #ffffff;
+      box-shadow: 0 1px 6px rgba(15, 23, 42, 0.28);
     }
 
-    .problem-text {
-      font-size: 13.5px;
-      line-height: 1.65;
-      color: #334155;
-      margin: 0;
-    }
-
-    .preset-grid {
+    /* 一键定位按钮条（紧贴滑块下方，电脑手机均直接可点） */
+    .preset-strip {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      padding: 8px 12px 10px;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      flex-shrink: 0;
     }
 
     .preset-btn {
       border: 1.5px solid var(--border);
-      background: #f8fafc;
+      background: #ffffff;
       color: var(--ink);
-      border-radius: 10px;
-      padding: 9px 10px;
-      font-size: 13px;
+      border-radius: 9px;
+      padding: 8px 6px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       text-align: center;
+      line-height: 1.25;
       transition: all 0.15s;
     }
 
@@ -310,18 +347,50 @@
       color: #991b1b;
     }
 
-    .preset-btn.full {
-      grid-column: 1 / -1;
+    /* 右侧/下方详解栏 */
+    .sidebar {
+      width: 380px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
     }
 
-    /* 实时数据与反转警示 */
-    .sign-banner {
-      padding: 9px 12px;
-      border-radius: 10px;
+    .card {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0 0 8px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .problem-text {
       font-size: 13px;
+      line-height: 1.65;
+      color: #334155;
+      margin: 0;
+    }
+
+    .sign-banner {
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 12.5px;
       font-weight: 700;
       line-height: 1.5;
-      margin-bottom: 10px;
+      margin-bottom: 9px;
       border: 1.5px solid;
     }
 
@@ -349,7 +418,8 @@
       align-items: baseline;
       padding: 5px 0;
       border-bottom: 1px dashed #e2e8f0;
-      font-size: 13.5px;
+      font-size: 13px;
+      gap: 8px;
     }
 
     .metric-row:last-child {
@@ -364,17 +434,18 @@
     .metric-v {
       font-weight: 800;
       color: var(--ink);
+      text-align: right;
       font-variant-numeric: tabular-nums;
     }
 
     .area-highlight {
-      margin-top: 10px;
-      padding: 10px 12px;
+      margin-top: 8px;
+      padding: 9px 11px;
       border-radius: 10px;
       background: #f8fafc;
       border: 1.5px solid var(--border);
-      font-size: 14px;
-      line-height: 1.6;
+      font-size: 13.5px;
+      line-height: 1.55;
     }
 
     .area-highlight.hit {
@@ -384,14 +455,14 @@
     }
 
     .area-big {
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 900;
     }
 
     /* 辅助开关 */
     .toggle-list {
-      display: flex;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: 1fr;
       gap: 7px;
     }
 
@@ -399,11 +470,12 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 11px;
+      gap: 8px;
+      padding: 8px 10px;
       border-radius: 10px;
       border: 1.5px solid var(--border);
       background: #f8fafc;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
     }
@@ -412,6 +484,7 @@
       width: 17px;
       height: 17px;
       accent-color: var(--blue);
+      flex-shrink: 0;
       cursor: pointer;
     }
 
@@ -432,7 +505,7 @@
     }
 
     .steps-body {
-      margin-top: 10px;
+      margin-top: 9px;
       font-size: 13px;
       line-height: 1.75;
       color: #334155;
@@ -444,23 +517,43 @@
       margin: 4px 0;
     }
 
-    /* 手机端自适应 */
+    /* 手机端深度自适应（确保首屏一屏操控：画布 + HUD + 全宽滑块 + 4个定位键） */
     @media (max-width: 860px) {
+      html, body {
+        height: auto;
+      }
+
       .app {
         height: auto;
         min-height: 100vh;
         overflow: visible;
+        padding-bottom: env(safe-area-inset-bottom, 16px);
       }
 
       .topbar {
-        padding: 9px 12px;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+
+      .back-link {
+        padding: 4px 8px;
+        font-size: 12px;
       }
 
       .title-main {
-        font-size: 15px;
+        font-size: 14px;
       }
 
       .title-sub {
+        display: none;
+      }
+
+      .btn-top {
+        padding: 5px 9px;
+        font-size: 12px;
+      }
+
+      #resetBtn {
         display: none;
       }
 
@@ -470,21 +563,74 @@
         gap: 10px;
       }
 
+      .stage-wrap {
+        border-radius: 14px;
+      }
+
       .canvas-box {
-        height: 54vh;
-        min-height: 310px;
-        max-height: 440px;
+        height: 44vh;
+        min-height: 270px;
+        max-height: 360px;
+      }
+
+      .hud-strip {
+        padding: 7px 10px;
+        gap: 6px;
+      }
+
+      .hud-metrics {
+        gap: 10px;
+        font-size: 12.5px;
+      }
+
+      .hud-area {
+        font-size: 14px;
+      }
+
+      .hud-pill {
+        font-size: 11.5px;
+        padding: 3px 8px;
+      }
+
+      .slider-bar {
+        padding: 6px 12px;
+      }
+
+      .slider-hint {
+        display: none;
+      }
+
+      .preset-strip {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 7px 10px 9px;
+      }
+
+      .preset-btn {
+        padding: 8px 6px;
+        font-size: 12.5px;
       }
 
       .sidebar {
         width: 100%;
         overflow: visible;
         padding-right: 0;
+        gap: 9px;
       }
 
-      .float-hint {
+      .card {
+        padding: 12px;
+        border-radius: 12px;
+      }
+
+      .toggle-list {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+
+      .toggle-item {
+        padding: 7px 8px;
         font-size: 12px;
-        padding: 5px 10px;
       }
     }
   </style>
@@ -493,14 +639,14 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <a class="back-link" href="/?page=demos">← 动态课件</a>
+        <a class="back-link" href="/?page=demos">← 课件</a>
         <div class="title-wrap">
-          <div class="title-main">一次函数动点铅锤法 · 双解动态演示</div>
-          <div class="title-sub">初二第 16 课补充第 15 题：为什么越过交点必须加绝对值？</div>
+          <div class="title-main">一次函数动点铅锤法 · 双解演示</div>
+          <div class="title-sub">初二第 16 课补充第 15 题：越过交点上下反转，为何必须加绝对值？</div>
         </div>
       </div>
       <div class="top-actions">
-        <button id="playBtn" class="btn-top" type="button">▶ 自动慢放</button>
+        <button id="playBtn" class="btn-top" type="button">▶ 慢放</button>
         <button id="resetBtn" class="btn-top" type="button">↺ 重置</button>
       </div>
     </header>
@@ -509,38 +655,36 @@
       <section class="stage-wrap">
         <div class="canvas-box">
           <canvas id="geoCanvas"></canvas>
-          <div class="float-hint">👆 拖动直线 l₂ 上的动点 E（或拉动下方滑块）</div>
-          <div id="hitBadge" class="hit-badge">🎉 面积恰好等于 9！</div>
         </div>
+
+        <!-- 实时 HUD 条：电脑和手机都在画布正下方一眼可见 -->
+        <div class="hud-strip">
+          <div class="hud-metrics">
+            <span>m = <b id="hudM">7/5</b></span>
+            <span>EF = <b id="hudEF">36/5</b></span>
+            <span>面积 <span id="hudArea" class="hud-area">9.00</span></span>
+          </div>
+          <div id="hudPill" class="hud-pill pos">⬆ F 在 E 上</div>
+        </div>
+
+        <!-- 全宽大拇指滑块 -->
         <div class="slider-bar">
-          <span class="slider-label" id="mReadout">m = 1.40</span>
-          <input id="mSlider" class="slider-input" type="range" min="-4.4" max="2.6" step="0.01" value="1.4" />
-          <span class="slider-bounds">-4.4 ～ 2.6</span>
+          <span class="slider-hint">拖动动点 E（m）</span>
+          <input id="mSlider" class="slider-input" type="range" min="-4.4" max="2.6" step="0.01" value="1.4" aria-label="调整动点横坐标 m" />
+        </div>
+
+        <!-- 4 个关键点一键定位 -->
+        <div class="preset-strip">
+          <button class="preset-btn sol1" id="btnSol1" type="button">解一：m = 7/5<br /><small>F 在上 · 面积 9</small></button>
+          <button class="preset-btn sol2" id="btnSol2" type="button">解二：m = -17/5<br /><small>E 在上 · 面积 9</small></button>
+          <button class="preset-btn" id="btnCross" type="button">交点 D：m = -1<br /><small>上下反转界</small></button>
+          <button class="preset-btn" id="btnInside" type="button">中间区：m = -0.5<br /><small>割成两块相加</small></button>
         </div>
       </section>
 
       <aside class="sidebar">
         <div class="card">
-          <h2 class="card-title">📌 题目条件（第 15 题）</h2>
-          <p class="problem-text">
-            直线 <b>l₁: y = 2x + 5</b> 交 x 轴于 <b>A(-5/2, 0)</b>、交 y 轴于 <b>B(0, 5)</b>；<br />
-            直线 <b>l₂: y = -x + 2</b> 交 x 轴于 <b>C(2, 0)</b>，两直线交于 <b>D(-1, 3)</b>。<br />
-            动点 <b>E(m, -m + 2)</b> 在直线 l₂ 上运动，过 E 作 x 轴垂线交 l₁ 于 <b>F(m, 2m + 5)</b>，求使 <b>S<sub>△ABE</sub> = 9</b> 的点 E 坐标。
-          </p>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">⚡ 一键定位关键位置</h2>
-          <div class="preset-grid">
-            <button class="preset-btn sol1" id="btnSol1" type="button">解一：m = 7/5 (F在上)</button>
-            <button class="preset-btn sol2" id="btnSol2" type="button">解二：m = -17/5 (E在上)</button>
-            <button class="preset-btn" id="btnCross" type="button">交点 D：m = -1 (面积 0)</button>
-            <button class="preset-btn" id="btnInside" type="button">中间区：m = -0.5 (割成和)</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">📐 实时铅锤法计算</h2>
+          <h2 class="card-title">📐 实时铅锤法拆解</h2>
           <div id="signBanner" class="sign-banner pos"></div>
           <div class="metric-row">
             <span class="metric-k">动点 E（在 l₂ 上）</span>
@@ -564,37 +708,46 @@
           </div>
           <div id="areaBox" class="area-highlight">
             <div>S<sub>△ABE</sub> = 1/2 × EF × 5/2 = <span class="area-big" id="valArea"></span></div>
-            <div id="areaFormula" style="font-size: 12.5px; color: #475569; margin-top: 3px;"></div>
+            <div id="areaFormula" style="font-size: 12px; color: #475569; margin-top: 2px;"></div>
           </div>
         </div>
 
         <div class="card">
-          <h2 class="card-title">👁️ 教学辅助线开关</h2>
+          <h2 class="card-title">📌 题目条件（第 15 题）</h2>
+          <p class="problem-text">
+            直线 <b>l₁: y = 2x + 5</b> 交 x 轴于 <b>A(-5/2, 0)</b>、交 y 轴于 <b>B(0, 5)</b>；<br />
+            直线 <b>l₂: y = -x + 2</b> 交 x 轴于 <b>C(2, 0)</b>，两直线交于 <b>D(-1, 3)</b>。<br />
+            动点 <b>E(m, -m + 2)</b> 在直线 l₂ 上运动，过 E 作铅锤线交 l₁ 于 <b>F(m, 2m + 5)</b>，求使 <b>S<sub>△ABE</sub> = 9</b> 的点 E 坐标。
+          </p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">👁️ 辅助线显示开关</h2>
           <div class="toggle-list">
             <label class="toggle-item">
-              <span>显示水平宽 |x<sub>B</sub> - x<sub>A</sub>| = 5/2</span>
+              <span>水平宽 5/2</span>
               <input id="chkWidth" type="checkbox" checked />
             </label>
             <label class="toggle-item">
-              <span>显示交点翻转线 x = -1（上下反转界）</span>
+              <span>反转线 x=-1</span>
               <input id="chkFlip" type="checkbox" checked />
             </label>
             <label class="toggle-item">
-              <span>显示割补辅助三角形（△AEF 与 △BEF）</span>
+              <span>割补辅助线</span>
               <input id="chkSplit" type="checkbox" checked />
             </label>
             <label class="toggle-item">
-              <span>显示定三角形 △ADC（前问面积 27/4 = 6.75）</span>
+              <span>前问 △ADC</span>
               <input id="chkADC" type="checkbox" />
             </label>
           </div>
         </div>
 
         <div class="card">
-          <details class="steps-box" open>
+          <details id="stepsDetails" class="steps-box" open>
             <summary>
               <span>📝 课堂规范解答（一步一行）</span>
-              <span style="font-size: 12px; color: #64748b;">点击收起/展开</span>
+              <span style="font-size: 12px; color: #64748b;">点击展开/收起</span>
             </summary>
             <div class="steps-body">
               <p>设动点 E 的横坐标为 m，</p>
@@ -621,8 +774,11 @@
       const ctx = canvas.getContext("2d");
 
       const mSlider = document.getElementById("mSlider");
-      const mReadout = document.getElementById("mReadout");
-      const hitBadge = document.getElementById("hitBadge");
+      const hudM = document.getElementById("hudM");
+      const hudEF = document.getElementById("hudEF");
+      const hudArea = document.getElementById("hudArea");
+      const hudPill = document.getElementById("hudPill");
+
       const signBanner = document.getElementById("signBanner");
       const coordE = document.getElementById("coordE");
       const coordF = document.getElementById("coordF");
@@ -636,11 +792,16 @@
       const chkFlip = document.getElementById("chkFlip");
       const chkSplit = document.getElementById("chkSplit");
       const chkADC = document.getElementById("chkADC");
+      const stepsDetails = document.getElementById("stepsDetails");
 
       const playBtn = document.getElementById("playBtn");
       const resetBtn = document.getElementById("resetBtn");
 
-      // 固定点坐标
+      // 手机端默认折叠规范解答，保持页面干净清爽
+      if (window.innerWidth <= 860) {
+        stepsDetails.removeAttribute("open");
+      }
+
       const A = { x: -2.5, y: 0 };
       const B = { x: 0, y: 5 };
       const C = { x: 2, y: 0 };
@@ -649,15 +810,12 @@
       const SOL1 = 1.4;   // 7/5
       const SOL2 = -3.4;  // -17/5
 
-      let m = 1.4;
+      let m = SOL1;
       let dragging = false;
       let playing = false;
       let playDir = -1;
       let pauseFrames = 0;
       let rafId = null;
-
-      // 视口数学范围
-      const world = { xmin: -5.2, xmax: 3.6, ymin: -3.2, ymax: 9.2 };
 
       function f1(x) { return 2 * x + 5; }
       function f2(x) { return -x + 2; }
@@ -665,7 +823,14 @@
       function getTransform() {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
-        const padL = 36, padR = 24, padT = 24, padB = 28;
+        const isMobile = w < 520;
+        const world = isMobile
+          ? { xmin: -4.8, xmax: 3.1, ymin: -2.6, ymax: 8.8 }
+          : { xmin: -5.2, xmax: 3.6, ymin: -3.0, ymax: 9.2 };
+        const padL = isMobile ? 16 : 34;
+        const padR = isMobile ? 16 : 24;
+        const padT = isMobile ? 16 : 22;
+        const padB = isMobile ? 18 : 26;
         const uw = w - padL - padR;
         const uh = h - padT - padB;
         const rx = world.xmax - world.xmin;
@@ -676,7 +841,7 @@
         const ox = padL + uw / 2 - cx * scale;
         const oy = padT + uh / 2 + cy * scale;
         return {
-          w, h, scale, ox, oy,
+          w, h, isMobile, world, scale, ox, oy,
           toX: (x) => ox + x * scale,
           toY: (y) => oy - y * scale,
           fromX: (px) => (px - ox) / scale,
@@ -686,6 +851,19 @@
 
       function fmtNum(v) {
         if (Math.abs(v - Math.round(v)) < 1e-6) return String(Math.round(v));
+        return v.toFixed(2);
+      }
+
+      function fmtShort(v) {
+        const table = [
+          [1.4, "7/5"],
+          [-3.4, "-17/5"],
+          [7.2, "36/5"],
+          [-1, "-1"],
+        ];
+        for (let i = 0; i < table.length; i++) {
+          if (Math.abs(v - table[i][0]) < 0.02) return table[i][1];
+        }
         return v.toFixed(2);
       }
 
@@ -710,10 +888,29 @@
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
+        if (!w || !h) return;
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         render();
+      }
+
+      // 带半透明白底 + 防越界夹紧的智能文字标签
+      function drawBadgeText(t, text, px, py, color, fontSize) {
+        ctx.save();
+        const size = fontSize || (t.isMobile ? 11.5 : 13);
+        ctx.font = "800 " + size + "px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+        const tw = ctx.measureText(text).width;
+        const padX = 4;
+        const boxH = size + 5;
+        let x = Math.max(6, Math.min(t.w - tw - padX * 2 - 6, px));
+        let y = Math.max(boxH + 4, Math.min(t.h - 6, py));
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.fillRect(x - padX, y - size - 1, tw + padX * 2, boxH);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+        ctx.restore();
       }
 
       function drawPoint(t, x, y, color, label, dx, dy, radius) {
@@ -721,17 +918,17 @@
         const py = t.toY(y);
         ctx.save();
         ctx.beginPath();
-        ctx.arc(px, py, radius || 5.5, 0, Math.PI * 2);
+        ctx.arc(px, py, radius || (t.isMobile ? 5 : 5.5), 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = "#ffffff";
         ctx.stroke();
-
-        ctx.font = "700 13px 'Microsoft YaHei', 'PingFang SC', sans-serif";
-        ctx.fillStyle = color;
-        ctx.fillText(label, px + (dx || 8), py + (dy || -8));
         ctx.restore();
+
+        if (label) {
+          drawBadgeText(t, label, px + (dx || 8), py + (dy || -8), color);
+        }
       }
 
       function render() {
@@ -742,14 +939,14 @@
         ctx.save();
         ctx.strokeStyle = "#e2e8f0";
         ctx.lineWidth = 1;
-        for (let gx = Math.ceil(world.xmin); gx <= Math.floor(world.xmax); gx++) {
+        for (let gx = Math.ceil(t.world.xmin); gx <= Math.floor(t.world.xmax); gx++) {
           const px = t.toX(gx);
           ctx.beginPath();
           ctx.moveTo(px, 0);
           ctx.lineTo(px, t.h);
           ctx.stroke();
         }
-        for (let gy = Math.ceil(world.ymin); gy <= Math.floor(world.ymax); gy++) {
+        for (let gy = Math.ceil(t.world.ymin); gy <= Math.floor(t.world.ymax); gy++) {
           const py = t.toY(gy);
           ctx.beginPath();
           ctx.moveTo(0, py);
@@ -761,69 +958,64 @@
         // 2. 坐标轴
         ctx.save();
         ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.5;
         const x0 = t.toX(0);
         const y0 = t.toY(0);
-        // x 轴
         ctx.beginPath();
-        ctx.moveTo(10, y0);
-        ctx.lineTo(t.w - 10, y0);
+        ctx.moveTo(6, y0);
+        ctx.lineTo(t.w - 6, y0);
         ctx.stroke();
-        // x 轴箭头
         ctx.beginPath();
-        ctx.moveTo(t.w - 18, y0 - 4);
-        ctx.lineTo(t.w - 10, y0);
-        ctx.lineTo(t.w - 18, y0 + 4);
-        ctx.stroke();
-        // y 轴
-        ctx.beginPath();
-        ctx.moveTo(x0, t.h - 10);
-        ctx.lineTo(x0, 10);
-        ctx.stroke();
-        // y 轴箭头
-        ctx.beginPath();
-        ctx.moveTo(x0 - 4, 18);
-        ctx.lineTo(x0, 10);
-        ctx.lineTo(x0 + 4, 18);
+        ctx.moveTo(t.w - 13, y0 - 4);
+        ctx.lineTo(t.w - 6, y0);
+        ctx.lineTo(t.w - 13, y0 + 4);
         ctx.stroke();
 
-        // 刻度数字
+        ctx.beginPath();
+        ctx.moveTo(x0, t.h - 6);
+        ctx.lineTo(x0, 6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x0 - 4, 13);
+        ctx.lineTo(x0, 6);
+        ctx.lineTo(x0 + 4, 13);
+        ctx.stroke();
+
         ctx.fillStyle = "#64748b";
-        ctx.font = "600 11px sans-serif";
-        for (let gx = Math.ceil(world.xmin); gx <= Math.floor(world.xmax); gx++) {
-          if (gx === 0) continue;
-          ctx.fillText(String(gx), t.toX(gx) - 4, y0 + 15);
+        ctx.font = (t.isMobile ? "600 10px" : "600 11px") + " sans-serif";
+        const stepX = t.isMobile ? 2 : 1;
+        const stepY = t.isMobile ? 2 : 1;
+        for (let gx = Math.ceil(t.world.xmin); gx <= Math.floor(t.world.xmax); gx++) {
+          if (gx === 0 || (t.isMobile && gx % stepX !== 0)) continue;
+          ctx.fillText(String(gx), t.toX(gx) - 4, y0 + 13);
         }
-        for (let gy = Math.ceil(world.ymin); gy <= Math.floor(world.ymax); gy++) {
-          if (gy === 0) continue;
-          ctx.fillText(String(gy), x0 + 6, t.toY(gy) + 4);
+        for (let gy = Math.ceil(t.world.ymin); gy <= Math.floor(t.world.ymax); gy++) {
+          if (gy === 0 || (t.isMobile && gy % stepY !== 0)) continue;
+          ctx.fillText(String(gy), x0 + 5, t.toY(gy) + 3);
         }
-        ctx.fillText("O", x0 - 14, y0 + 15);
-        ctx.font = "700 13px sans-serif";
+        ctx.fillText("O", x0 - 12, y0 + 13);
+        ctx.font = "700 12px sans-serif";
         ctx.fillStyle = "#334155";
-        ctx.fillText("x", t.w - 20, y0 + 18);
-        ctx.fillText("y", x0 + 10, 20);
+        ctx.fillText("x", t.w - 16, y0 + 15);
+        ctx.fillText("y", x0 + 8, 16);
         ctx.restore();
 
         // 3. 交点翻转警戒线 x = -1
         if (chkFlip.checked) {
           ctx.save();
-          ctx.setLineDash([6, 5]);
+          ctx.setLineDash([5, 4]);
           ctx.strokeStyle = "rgba(100, 116, 139, 0.55)";
-          ctx.lineWidth = 1.4;
+          ctx.lineWidth = 1.3;
           const pxD = t.toX(-1);
           ctx.beginPath();
-          ctx.moveTo(pxD, 16);
-          ctx.lineTo(pxD, t.h - 16);
+          ctx.moveTo(pxD, 10);
+          ctx.lineTo(pxD, t.h - 10);
           ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = "#64748b";
-          ctx.font = "700 12px 'Microsoft YaHei', sans-serif";
-          ctx.fillText("上下反转分界 x = -1", pxD + 6, 30);
           ctx.restore();
+          drawBadgeText(t, t.isMobile ? "反转线 x=-1" : "上下反转分界 x = -1", pxD + 5, 22, "#64748b", t.isMobile ? 10.5 : 12);
         }
 
-        // 4. 可选：定三角形 △ADC（前问面积 27/4）
+        // 4. 可选：前问定三角形 △ADC
         if (chkADC.checked) {
           ctx.save();
           ctx.beginPath();
@@ -836,10 +1028,8 @@
           ctx.strokeStyle = "#10b981";
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          ctx.fillStyle = "#047857";
-          ctx.font = "700 12px 'Microsoft YaHei', sans-serif";
-          ctx.fillText("S△ADC = 27/4 = 6.75", t.toX(-0.8), t.toY(1.1));
           ctx.restore();
+          drawBadgeText(t, "S△ADC=27/4", t.toX(-0.9), t.toY(1.0), "#047857", t.isMobile ? 11 : 12);
         }
 
         const ye = f2(m);
@@ -850,13 +1040,12 @@
         const area = 0.5 * efLen * 2.5;
         const isHit = Math.abs(area - 9) < 0.12;
 
-        // 5. 割补辅助三角形 △AEF / △BEF
+        // 5. 割补辅助三角形虚线
         if (chkSplit.checked && !isZero) {
           ctx.save();
           ctx.setLineDash([4, 4]);
           ctx.strokeStyle = "rgba(148, 163, 184, 0.85)";
           ctx.lineWidth = 1.2;
-          // 虚线表示延伸到 F 的三角形边
           ctx.beginPath();
           ctx.moveTo(t.toX(A.x), t.toY(A.y));
           ctx.lineTo(t.toX(m), t.toY(yf));
@@ -874,7 +1063,7 @@
         ctx.lineTo(t.toX(m), t.toY(ye));
         ctx.closePath();
         ctx.fillStyle = isHit
-          ? "rgba(5, 150, 105, 0.24)"
+          ? "rgba(5, 150, 105, 0.23)"
           : isFlip
             ? "rgba(220, 38, 38, 0.16)"
             : "rgba(234, 88, 12, 0.16)";
@@ -886,27 +1075,23 @@
 
         // 7. 两条直线 l1 与 l2
         ctx.save();
-        // l1: y = 2x + 5
         ctx.strokeStyle = "#1d4ed8";
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(t.toX(-4.6), t.toY(f1(-4.6)));
-        ctx.lineTo(t.toX(2.4), t.toY(f1(2.4)));
+        ctx.moveTo(t.toX(-4.5), t.toY(f1(-4.5)));
+        ctx.lineTo(t.toX(2.1), t.toY(f1(2.1)));
         ctx.stroke();
-        ctx.fillStyle = "#1d4ed8";
-        ctx.font = "800 13px 'Microsoft YaHei', sans-serif";
-        ctx.fillText("l₁: y = 2x + 5", t.toX(0.55), t.toY(f1(0.55)) - 8);
 
-        // l2: y = -x + 2
         ctx.strokeStyle = "#059669";
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(t.toX(-4.8), t.toY(f2(-4.8)));
-        ctx.lineTo(t.toX(3.3), t.toY(f2(3.3)));
+        ctx.moveTo(t.toX(-4.6), t.toY(f2(-4.6)));
+        ctx.lineTo(t.toX(3.0), t.toY(f2(3.0)));
         ctx.stroke();
-        ctx.fillStyle = "#059669";
-        ctx.fillText("l₂: y = -x + 2", t.toX(1.3), t.toY(f2(1.3)) - 12);
         ctx.restore();
+
+        drawBadgeText(t, "l₁: y=2x+5", t.toX(0.6), t.toY(7.4), "#1d4ed8", t.isMobile ? 11 : 12.5);
+        drawBadgeText(t, "l₂: y=-x+2", t.toX(1.3), t.toY(1.3), "#059669", t.isMobile ? 11 : 12.5);
 
         // 8. 水平宽标记 |xB - xA| = 5/2
         if (chkWidth.checked) {
@@ -915,40 +1100,36 @@
           const xA = t.toX(A.x);
           const xB = t.toX(B.x);
           ctx.strokeStyle = "#7c3aed";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.9;
           ctx.beginPath();
           ctx.moveTo(xA, yBrace);
           ctx.lineTo(xB, yBrace);
-          ctx.moveTo(xA, yBrace - 5);
-          ctx.lineTo(xA, yBrace + 5);
-          ctx.moveTo(xB, yBrace - 5);
-          ctx.lineTo(xB, yBrace + 5);
+          ctx.moveTo(xA, yBrace - 4);
+          ctx.lineTo(xA, yBrace + 4);
+          ctx.moveTo(xB, yBrace - 4);
+          ctx.lineTo(xB, yBrace + 4);
           ctx.stroke();
-          // 垂直到 A、B 的细虚线
           ctx.setLineDash([3, 3]);
           ctx.strokeStyle = "rgba(124, 58, 237, 0.45)";
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.moveTo(xA, t.toY(0));
+          ctx.moveTo(xA, y0);
           ctx.lineTo(xA, yBrace);
-          ctx.moveTo(xB, t.toY(0));
+          ctx.moveTo(xB, y0);
           ctx.lineTo(xB, yBrace);
           ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = "#6d28d9";
-          ctx.font = "800 12.5px 'Microsoft YaHei', sans-serif";
-          ctx.fillText("水平宽 = 5/2", (xA + xB) / 2 - 36, yBrace + 18);
           ctx.restore();
+          drawBadgeText(t, "宽=5/2", (xA + xB) / 2 - 22, yBrace + 16, "#6d28d9", t.isMobile ? 11 : 12);
         }
 
         // 9. 铅锤线 EF（核心高亮）
-        ctx.save();
         const pxM = t.toX(m);
         const pyE = t.toY(ye);
         const pyF = t.toY(yf);
-        // 延长至 x 轴的细虚线
+
+        ctx.save();
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = "rgba(100, 116, 139, 0.5)";
+        ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(pxM, y0);
@@ -958,54 +1139,71 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 粗高亮铅锤段 EF
         if (!isZero) {
           ctx.strokeStyle = isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c";
-          ctx.lineWidth = 4;
+          ctx.lineWidth = 3.8;
           ctx.beginPath();
           ctx.moveTo(pxM, pyE);
           ctx.lineTo(pxM, pyF);
           ctx.stroke();
-
-          // 中点标 EF 长度
-          const midY = (pyE + pyF) / 2;
-          ctx.fillStyle = isHit ? "#065f46" : isFlip ? "#b91c1c" : "#c2410c";
-          ctx.font = "800 13px 'Microsoft YaHei', sans-serif";
-          const labelTxt = "EF = " + (Math.abs(efLen - 7.2) < 0.05 ? "36/5 (7.2)" : efLen.toFixed(2));
-          ctx.fillText(labelTxt, pxM + 9, midY + 4);
         }
         ctx.restore();
 
-        // 10. 标记双解幽灵锚点（淡环提示两个解的位置）
+        if (!isZero) {
+          const midY = (pyE + pyF) / 2;
+          const efTxt = "EF=" + (Math.abs(efLen - 7.2) < 0.05 ? "36/5" : efLen.toFixed(1));
+          const efX = pxM > t.w - 95 ? pxM - 62 : pxM + 8;
+          drawBadgeText(t, efTxt, efX, midY + 4, isHit ? "#065f46" : isFlip ? "#b91c1c" : "#c2410c", t.isMobile ? 11.5 : 13);
+        }
+
+        // 10. 双解锚点虚线环
         [SOL1, SOL2].forEach((sx, idx) => {
           const px = t.toX(sx);
           const py = t.toY(f2(sx));
           ctx.save();
           ctx.beginPath();
-          ctx.arc(px, py, 9, 0, Math.PI * 2);
+          ctx.arc(px, py, 9.5, 0, Math.PI * 2);
           ctx.setLineDash([3, 3]);
-          ctx.strokeStyle = idx === 0 ? "rgba(234, 88, 12, 0.55)" : "rgba(220, 38, 38, 0.55)";
+          ctx.strokeStyle = idx === 0 ? "rgba(234, 88, 12, 0.58)" : "rgba(220, 38, 38, 0.58)";
           ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.restore();
         });
 
         // 11. 静态点与动点
-        drawPoint(t, A.x, A.y, "#1e293b", "A(-5/2, 0)", -74, -10, 5);
-        drawPoint(t, B.x, B.y, "#1e293b", "B(0, 5)", 10, 4, 5);
-        drawPoint(t, C.x, C.y, "#64748b", "C(2, 0)", 6, 18, 4.5);
-        drawPoint(t, D.x, D.y, "#7c3aed", "D(-1, 3)", -62, -10, 5.5);
+        drawPoint(t, A.x, A.y, "#1e293b", t.isMobile ? "A(-5/2,0)" : "A(-5/2, 0)", t.isMobile ? -56 : -70, -9, 4.5);
+        drawPoint(t, B.x, B.y, "#1e293b", "B(0,5)", 8, 4, 4.5);
+        drawPoint(t, C.x, C.y, "#64748b", "C(2,0)", 5, 16, 4);
+        drawPoint(t, D.x, D.y, "#7c3aed", "D(-1,3)", -54, -9, 5);
 
-        // 动点 E（大圆可拖拽）与铅锤交点 F
-        drawPoint(t, m, yf, "#1d4ed8", "F", 10, isFlip ? 14 : -8, 6);
-        drawPoint(t, m, ye, isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c", "E (拖动)", 10, isFlip ? -10 : 16, 8);
+        const rightEdgeNear = pxM > t.w - 86;
+        drawPoint(t, m, yf, "#1d4ed8", "F", rightEdgeNear ? -18 : 9, isFlip ? 14 : -7, 5.5);
+        drawPoint(t, m, ye, isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c", rightEdgeNear ? "E" : "E(拖动)", rightEdgeNear ? -18 : 10, isFlip ? -10 : 15, t.isMobile ? 8.5 : 7.5);
 
-        // 12. 同步右侧数值面板
+        // 12. 同步 HUD 与详细数值面板
         updatePanel(ye, yf, efLen, area, isFlip, isZero, isHit);
       }
 
       function updatePanel(ye, yf, efLen, area, isFlip, isZero, isHit) {
-        mReadout.textContent = "m = " + (Math.abs(m - SOL1) < 0.015 ? "7/5 (1.4)" : Math.abs(m - SOL2) < 0.015 ? "-17/5 (-3.4)" : m.toFixed(2));
+        hudM.textContent = fmtShort(m);
+        hudEF.textContent = fmtShort(efLen);
+        hudArea.textContent = isHit ? "9.00" : area.toFixed(2);
+        hudArea.className = "hud-area" + (isHit ? " hit" : isFlip ? " flip" : "");
+
+        if (isHit) {
+          hudPill.className = "hud-pill hit";
+          hudPill.textContent = isFlip ? "🎉 面积=9（E在上）" : "🎉 面积=9（F在上）";
+        } else if (isZero) {
+          hudPill.className = "hud-pill zero";
+          hudPill.textContent = "📍 交点 D（反转）";
+        } else if (!isFlip) {
+          hudPill.className = "hud-pill pos";
+          hudPill.textContent = "⬆ F 在 E 上";
+        } else {
+          hudPill.className = "hud-pill neg";
+          hudPill.textContent = "⬇ E 在 F 上（反转）";
+        }
+
         coordE.textContent = "(" + fmtExact(m) + ", " + fmtExact(ye) + ")";
         coordF.textContent = "(" + fmtExact(m) + ", " + fmtExact(yf) + ")";
         valEF.textContent = Math.abs(efLen - 7.2) < 0.04 ? "36/5 = 7.20" : efLen.toFixed(2);
@@ -1016,10 +1214,10 @@
           signBanner.textContent = "📍 动点 E 经过交点 D(-1, 3)：此时 E、F 重合，EF = 0，面积归零，准备发生上下反转！";
         } else if (!isFlip) {
           signBanner.className = "sign-banner pos";
-          signBanner.textContent = "⬆️ 当前 m > -1（交点 D 右侧）：F 在 E 上方，EF = yF - yE = 3m + 3 > 0";
+          signBanner.textContent = "⬆️ 当前 m > -1（D 右侧）：F 在 E 上方，EF = yF - yE = 3m + 3 > 0";
         } else {
           signBanner.className = "sign-banner neg";
-          signBanner.textContent = "⬇️ 当前 m < -1（交点 D 左侧）：上下位置反转！E 在 F 上方，EF = yE - yF = -(3m + 3)";
+          signBanner.textContent = "⬇️ 当前 m < -1（D 左侧）：上下反转！E 在 F 上方，EF = yE - yF = -(3m + 3)";
         }
 
         if (m >= -2.5 && m <= 0) {
@@ -1032,12 +1230,10 @@
 
         areaFormula.textContent = "= 1/2 × |" + (3 * m + 3).toFixed(2) + "| × 2.50" + (isHit ? "（恰好命中目标 9！）" : "（目标面积：9）");
         areaBox.className = isHit ? "area-highlight hit" : "area-highlight";
-        hitBadge.className = isHit ? "hit-badge show" : "hit-badge";
       }
 
       function setM(val) {
         let clamped = Math.max(-4.4, Math.min(2.6, val));
-        // 磁吸到两个精确解与交点
         if (Math.abs(clamped - SOL1) < 0.05) clamped = SOL1;
         else if (Math.abs(clamped - SOL2) < 0.05) clamped = SOL2;
         else if (Math.abs(clamped - (-1)) < 0.04) clamped = -1;
@@ -1046,13 +1242,11 @@
         render();
       }
 
-      // 滑块事件
       mSlider.addEventListener("input", () => {
         stopPlay();
         setM(parseFloat(mSlider.value));
       });
 
-      // 画布拖动动点 E
       function pointerPos(e) {
         const rect = canvas.getBoundingClientRect();
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -1066,10 +1260,9 @@
         const ex = t.toX(m);
         const ey = t.toY(f2(m));
         const dist = Math.hypot(p.x - ex, p.y - ey);
-        // 允许点到动点附近或直线 l2 附近直接拖动
         const wx = t.fromX(p.x);
         const lineY = t.toY(f2(wx));
-        if (dist < 36 || Math.abs(p.y - lineY) < 24) {
+        if (dist < 42 || Math.abs(p.y - lineY) < 28) {
           stopPlay();
           dragging = true;
           canvas.classList.add("dragging");
@@ -1098,7 +1291,6 @@
       window.addEventListener("touchmove", onMove, { passive: false });
       window.addEventListener("touchend", onUp);
 
-      // 一键定位
       document.getElementById("btnSol1").addEventListener("click", () => { stopPlay(); m = SOL1; mSlider.value = "1.40"; render(); });
       document.getElementById("btnSol2").addEventListener("click", () => { stopPlay(); m = SOL2; mSlider.value = "-3.40"; render(); });
       document.getElementById("btnCross").addEventListener("click", () => { stopPlay(); m = -1; mSlider.value = "-1.00"; render(); });
@@ -1106,10 +1298,9 @@
 
       [chkWidth, chkFlip, chkSplit, chkADC].forEach((el) => el.addEventListener("change", render));
 
-      // 自动慢放（经过解一、交点 D、解二时短暂停顿）
       function stopPlay() {
         playing = false;
-        playBtn.textContent = "▶ 自动慢放";
+        playBtn.textContent = "▶ 慢放";
         playBtn.classList.remove("playing");
         if (rafId) cancelAnimationFrame(rafId);
         rafId = null;
@@ -1127,7 +1318,6 @@
         if (m <= -4.2) { m = -4.2; playDir = 1; }
         if (m >= 2.2) { m = 2.2; playDir = -1; }
 
-        // 跨越关键点时精准停顿 45 帧（约 0.75 秒）
         [SOL1, -1, SOL2].forEach((key) => {
           if ((prev - key) * (m - key) <= 0 && Math.abs(prev - key) > 1e-4) {
             m = key;
@@ -1145,7 +1335,7 @@
           stopPlay();
         } else {
           playing = true;
-          playBtn.textContent = "⏸ 暂停演示";
+          playBtn.textContent = "⏸ 暂停";
           playBtn.classList.add("playing");
           if (m > 2.0) playDir = -1;
           else if (m < -4.0) playDir = 1;
