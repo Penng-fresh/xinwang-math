@@ -64,6 +64,13 @@ const PHILOSOPHY = [
 
 const DEMOS = [
   {
+    grade: "初二",
+    tag: "初二 · 第16课",
+    title: "一次函数动点铅锤法（双解演示）",
+    desc: "拖动直线上的动点观察铅锤高上下反转，直观理解面积定值 9 为何必须加绝对值出双解。",
+    href: "/demos/linear-plumb-area.html",
+  },
+  {
     grade: "初一",
     tag: "初一 · 第14课",
     title: "动角进阶交互演示（例3 & 例4）",

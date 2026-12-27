@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>初二第16课 · 一次函数动点铅锤法与双解演示</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --panel: #ffffff;
+      --border: #dbe2ec;
+      --ink: #0f172a;
+      --muted: #475569;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --orange: #ea580c;
+      --orange-soft: #fff7ed;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --amber: #d97706;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* 顶部栏 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: #1e293b;
+      color: #f8fafc;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .back-link {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+
+    .back-link:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .title-wrap {
+      min-width: 0;
+    }
+
+    .title-main {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .title-sub {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn-top {
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-top:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-top.playing {
+      background: #f59e0b;
+      border-color: #fbbf24;
+      color: #0f172a;
+    }
+
+    /* 主体区域 */
+    .main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      padding: 12px;
+      gap: 12px;
+    }
+
+    .stage-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    .canvas-box {
+      position: relative;
+      flex: 1;
+      min-height: 300px;
+    }
+
+    #geoCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #geoCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    .float-hint {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      background: rgba(255, 247, 237, 0.94);
+      border: 1.5px solid #fdba74;
+      color: #9a3412;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(234, 88, 12, 0.12);
+    }
+
+    .hit-badge {
+      position: absolute;
+      right: 14px;
+      top: 12px;
+      background: #059669;
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 3px 12px rgba(5, 150, 105, 0.35);
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+    }
+
+    .hit-badge.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* 底部滑块栏 */
+    .slider-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 16px;
+      background: #f8fafc;
+      border-top: 1.5px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .slider-label {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+      white-space: nowrap;
+      min-width: 108px;
+    }
+
+    .slider-input {
+      flex: 1;
+      height: 10px;
+      accent-color: var(--orange);
+      cursor: pointer;
+    }
+
+    .slider-bounds {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* 右侧信息与控制栏 */
+    .sidebar {
+      width: 390px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 15px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0 0 8px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .problem-text {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #334155;
+      margin: 0;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .preset-btn {
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .preset-btn.sol1 {
+      border-color: #fdba74;
+      background: #fff7ed;
+      color: #9a3412;
+    }
+
+    .preset-btn.sol2 {
+      border-color: #fca5a5;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .preset-btn.full {
+      grid-column: 1 / -1;
+    }
+
+    /* 实时数据与反转警示 */
+    .sign-banner {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.5;
+      margin-bottom: 10px;
+      border: 1.5px solid;
+    }
+
+    .sign-banner.pos {
+      background: var(--orange-soft);
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+
+    .sign-banner.neg {
+      background: var(--red-soft);
+      border-color: #fca5a5;
+      color: #991b1b;
+    }
+
+    .sign-banner.zero {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 5px 0;
+      border-bottom: 1px dashed #e2e8f0;
+      font-size: 13.5px;
+    }
+
+    .metric-row:last-child {
+      border-bottom: none;
+    }
+
+    .metric-k {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .metric-v {
+      font-weight: 800;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .area-highlight {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1.5px solid var(--border);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .area-highlight.hit {
+      background: var(--green-soft);
+      border-color: #6ee7b7;
+      color: #065f46;
+    }
+
+    .area-big {
+      font-size: 20px;
+      font-weight: 900;
+    }
+
+    /* 辅助开关 */
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toggle-item input {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+
+    /* 折叠规范步骤 */
+    details.steps-box summary {
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--blue);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    details.steps-box summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .steps-body {
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.75;
+      color: #334155;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
+    }
+
+    .steps-body p {
+      margin: 4px 0;
+    }
+
+    /* 手机端自适应 */
+    @media (max-width: 860px) {
+      .app {
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+      }
+
+      .topbar {
+        padding: 9px 12px;
+      }
+
+      .title-main {
+        font-size: 15px;
+      }
+
+      .title-sub {
+        display: none;
+      }
+
+      .main {
+        flex-direction: column;
+        padding: 8px;
+        gap: 10px;
+      }
+
+      .canvas-box {
+        height: 54vh;
+        min-height: 310px;
+        max-height: 440px;
+      }
+
+      .sidebar {
+        width: 100%;
+        overflow: visible;
+        padding-right: 0;
+      }
+
+      .float-hint {
+        font-size: 12px;
+        padding: 5px 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <a class="back-link" href="/?page=demos">← 动态课件</a>
+        <div class="title-wrap">
+          <div class="title-main">一次函数动点铅锤法 · 双解动态演示</div>
+          <div class="title-sub">初二第 16 课补充第 15 题：为什么越过交点必须加绝对值？</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="playBtn" class="btn-top" type="button">▶ 自动慢放</button>
+        <button id="resetBtn" class="btn-top" type="button">↺ 重置</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <section class="stage-wrap">
+        <div class="canvas-box">
+          <canvas id="geoCanvas"></canvas>
+          <div class="float-hint">👆 拖动直线 l₂ 上的动点 E（或拉动下方滑块）</div>
+          <div id="hitBadge" class="hit-badge">🎉 面积恰好等于 9！</div>
+        </div>
+        <div class="slider-bar">
+          <span class="slider-label" id="mReadout">m = 1.40</span>
+          <input id="mSlider" class="slider-input" type="range" min="-4.4" max="2.6" step="0.01" value="1.4" />
+          <span class="slider-bounds">-4.4 ～ 2.6</span>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="card">
+          <h2 class="card-title">📌 题目条件（第 15 题）</h2>
+          <p class="problem-text">
+            直线 <b>l₁: y = 2x + 5</b> 交 x 轴于 <b>A(-5/2, 0)</b>、交 y 轴于 <b>B(0, 5)</b>；<br />
+            直线 <b>l₂: y = -x + 2</b> 交 x 轴于 <b>C(2, 0)</b>，两直线交于 <b>D(-1, 3)</b>。<br />
+            动点 <b>E(m, -m + 2)</b> 在直线 l₂ 上运动，过 E 作 x 轴垂线交 l₁ 于 <b>F(m, 2m + 5)</b>，求使 <b>S<sub>△ABE</sub> = 9</b> 的点 E 坐标。
+          </p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">⚡ 一键定位关键位置</h2>
+          <div class="preset-grid">
+            <button class="preset-btn sol1" id="btnSol1" type="button">解一：m = 7/5 (F在上)</button>
+            <button class="preset-btn sol2" id="btnSol2" type="button">解二：m = -17/5 (E在上)</button>
+            <button class="preset-btn" id="btnCross" type="button">交点 D：m = -1 (面积 0)</button>
+            <button class="preset-btn" id="btnInside" type="button">中间区：m = -0.5 (割成和)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">📐 实时铅锤法计算</h2>
+          <div id="signBanner" class="sign-banner pos"></div>
+          <div class="metric-row">
+            <span class="metric-k">动点 E（在 l₂ 上）</span>
+            <span class="metric-v" id="coordE"></span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-k">铅锤交点 F（在 l₁ 上）</span>
+            <span class="metric-v" id="coordF"></span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-k">铅锤高 EF = |y<sub>F</sub> - y<sub>E</sub>|</span>
+            <span class="metric-v" id="valEF"></span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-k">水平宽 |x<sub>B</sub> - x<sub>A</sub>|（恒定）</span>
+            <span class="metric-v">5/2 = 2.50</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-k">割补拆分方式</span>
+            <span class="metric-v" id="splitMode"></span>
+          </div>
+          <div id="areaBox" class="area-highlight">
+            <div>S<sub>△ABE</sub> = 1/2 × EF × 5/2 = <span class="area-big" id="valArea"></span></div>
+            <div id="areaFormula" style="font-size: 12.5px; color: #475569; margin-top: 3px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">👁️ 教学辅助线开关</h2>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span>显示水平宽 |x<sub>B</sub> - x<sub>A</sub>| = 5/2</span>
+              <input id="chkWidth" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <span>显示交点翻转线 x = -1（上下反转界）</span>
+              <input id="chkFlip" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <span>显示割补辅助三角形（△AEF 与 △BEF）</span>
+              <input id="chkSplit" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <span>显示定三角形 △ADC（前问面积 27/4 = 6.75）</span>
+              <input id="chkADC" type="checkbox" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <details class="steps-box" open>
+            <summary>
+              <span>📝 课堂规范解答（一步一行）</span>
+              <span style="font-size: 12px; color: #64748b;">点击收起/展开</span>
+            </summary>
+            <div class="steps-body">
+              <p>设动点 E 的横坐标为 m，</p>
+              <p>∵ 点 E 在直线 l₂: y = -x + 2 上，点 F 在直线 l₁: y = 2x + 5 上，</p>
+              <p>∴ E(m, -m + 2)，F(m, 2m + 5)。</p>
+              <p>∴ 铅锤高 EF = |(2m + 5) - (-m + 2)| = |3m + 3|。</p>
+              <p>∵ A(-5/2, 0)，B(0, 5)，水平宽 |x<sub>B</sub> - x<sub>A</sub>| = 5/2，</p>
+              <p>∴ S<sub>△ABE</sub> = 1/2 × EF × 5/2 = 9，</p>
+              <p>解得 EF = 36/5，即 |3m + 3| = 36/5，</p>
+              <p>两边同除以 3（先化简再算），得 |m + 1| = 12/5，</p>
+              <p>∴ m + 1 = 12/5 或 m + 1 = -12/5，</p>
+              <p>解得 m₁ = 7/5 或 m₂ = -17/5。</p>
+              <p>代回 y = -m + 2，得 <b>E₁(7/5, 3/5)</b> 或 <b>E₂(-17/5, 27/5)</b>。</p>
+            </div>
+          </details>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById("geoCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const mSlider = document.getElementById("mSlider");
+      const mReadout = document.getElementById("mReadout");
+      const hitBadge = document.getElementById("hitBadge");
+      const signBanner = document.getElementById("signBanner");
+      const coordE = document.getElementById("coordE");
+      const coordF = document.getElementById("coordF");
+      const valEF = document.getElementById("valEF");
+      const splitMode = document.getElementById("splitMode");
+      const valArea = document.getElementById("valArea");
+      const areaFormula = document.getElementById("areaFormula");
+      const areaBox = document.getElementById("areaBox");
+
+      const chkWidth = document.getElementById("chkWidth");
+      const chkFlip = document.getElementById("chkFlip");
+      const chkSplit = document.getElementById("chkSplit");
+      const chkADC = document.getElementById("chkADC");
+
+      const playBtn = document.getElementById("playBtn");
+      const resetBtn = document.getElementById("resetBtn");
+
+      // 固定点坐标
+      const A = { x: -2.5, y: 0 };
+      const B = { x: 0, y: 5 };
+      const C = { x: 2, y: 0 };
+      const D = { x: -1, y: 3 };
+
+      const SOL1 = 1.4;   // 7/5
+      const SOL2 = -3.4;  // -17/5
+
+      let m = 1.4;
+      let dragging = false;
+      let playing = false;
+      let playDir = -1;
+      let pauseFrames = 0;
+      let rafId = null;
+
+      // 视口数学范围
+      const world = { xmin: -5.2, xmax: 3.6, ymin: -3.2, ymax: 9.2 };
+
+      function f1(x) { return 2 * x + 5; }
+      function f2(x) { return -x + 2; }
+
+      function getTransform() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const padL = 36, padR = 24, padT = 24, padB = 28;
+        const uw = w - padL - padR;
+        const uh = h - padT - padB;
+        const rx = world.xmax - world.xmin;
+        const ry = world.ymax - world.ymin;
+        const scale = Math.min(uw / rx, uh / ry);
+        const cx = (world.xmin + world.xmax) / 2;
+        const cy = (world.ymin + world.ymax) / 2;
+        const ox = padL + uw / 2 - cx * scale;
+        const oy = padT + uh / 2 + cy * scale;
+        return {
+          w, h, scale, ox, oy,
+          toX: (x) => ox + x * scale,
+          toY: (y) => oy - y * scale,
+          fromX: (px) => (px - ox) / scale,
+          fromY: (py) => (oy - py) / scale,
+        };
+      }
+
+      function fmtNum(v) {
+        if (Math.abs(v - Math.round(v)) < 1e-6) return String(Math.round(v));
+        return v.toFixed(2);
+      }
+
+      function fmtExact(v) {
+        const table = [
+          [1.4, "7/5 (1.4)"],
+          [0.6, "3/5 (0.6)"],
+          [7.8, "39/5 (7.8)"],
+          [-3.4, "-17/5 (-3.4)"],
+          [5.4, "27/5 (5.4)"],
+          [-1.8, "-9/5 (-1.8)"],
+          [7.2, "36/5 (7.2)"],
+          [-2.5, "-5/2 (-2.5)"],
+        ];
+        for (let i = 0; i < table.length; i++) {
+          if (Math.abs(v - table[i][0]) < 0.015) return table[i][1];
+        }
+        return fmtNum(v);
+      }
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        render();
+      }
+
+      function drawPoint(t, x, y, color, label, dx, dy, radius) {
+        const px = t.toX(x);
+        const py = t.toY(y);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, radius || 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        ctx.font = "700 13px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+        ctx.fillStyle = color;
+        ctx.fillText(label, px + (dx || 8), py + (dy || -8));
+        ctx.restore();
+      }
+
+      function render() {
+        const t = getTransform();
+        ctx.clearRect(0, 0, t.w, t.h);
+
+        // 1. 网格线
+        ctx.save();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1;
+        for (let gx = Math.ceil(world.xmin); gx <= Math.floor(world.xmax); gx++) {
+          const px = t.toX(gx);
+          ctx.beginPath();
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, t.h);
+          ctx.stroke();
+        }
+        for (let gy = Math.ceil(world.ymin); gy <= Math.floor(world.ymax); gy++) {
+          const py = t.toY(gy);
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          ctx.lineTo(t.w, py);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. 坐标轴
+        ctx.save();
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.6;
+        const x0 = t.toX(0);
+        const y0 = t.toY(0);
+        // x 轴
+        ctx.beginPath();
+        ctx.moveTo(10, y0);
+        ctx.lineTo(t.w - 10, y0);
+        ctx.stroke();
+        // x 轴箭头
+        ctx.beginPath();
+        ctx.moveTo(t.w - 18, y0 - 4);
+        ctx.lineTo(t.w - 10, y0);
+        ctx.lineTo(t.w - 18, y0 + 4);
+        ctx.stroke();
+        // y 轴
+        ctx.beginPath();
+        ctx.moveTo(x0, t.h - 10);
+        ctx.lineTo(x0, 10);
+        ctx.stroke();
+        // y 轴箭头
+        ctx.beginPath();
+        ctx.moveTo(x0 - 4, 18);
+        ctx.lineTo(x0, 10);
+        ctx.lineTo(x0 + 4, 18);
+        ctx.stroke();
+
+        // 刻度数字
+        ctx.fillStyle = "#64748b";
+        ctx.font = "600 11px sans-serif";
+        for (let gx = Math.ceil(world.xmin); gx <= Math.floor(world.xmax); gx++) {
+          if (gx === 0) continue;
+          ctx.fillText(String(gx), t.toX(gx) - 4, y0 + 15);
+        }
+        for (let gy = Math.ceil(world.ymin); gy <= Math.floor(world.ymax); gy++) {
+          if (gy === 0) continue;
+          ctx.fillText(String(gy), x0 + 6, t.toY(gy) + 4);
+        }
+        ctx.fillText("O", x0 - 14, y0 + 15);
+        ctx.font = "700 13px sans-serif";
+        ctx.fillStyle = "#334155";
+        ctx.fillText("x", t.w - 20, y0 + 18);
+        ctx.fillText("y", x0 + 10, 20);
+        ctx.restore();
+
+        // 3. 交点翻转警戒线 x = -1
+        if (chkFlip.checked) {
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.strokeStyle = "rgba(100, 116, 139, 0.55)";
+          ctx.lineWidth = 1.4;
+          const pxD = t.toX(-1);
+          ctx.beginPath();
+          ctx.moveTo(pxD, 16);
+          ctx.lineTo(pxD, t.h - 16);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#64748b";
+          ctx.font = "700 12px 'Microsoft YaHei', sans-serif";
+          ctx.fillText("上下反转分界 x = -1", pxD + 6, 30);
+          ctx.restore();
+        }
+
+        // 4. 可选：定三角形 △ADC（前问面积 27/4）
+        if (chkADC.checked) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(t.toX(A.x), t.toY(A.y));
+          ctx.lineTo(t.toX(C.x), t.toY(C.y));
+          ctx.lineTo(t.toX(D.x), t.toY(D.y));
+          ctx.closePath();
+          ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
+          ctx.fill();
+          ctx.strokeStyle = "#10b981";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = "#047857";
+          ctx.font = "700 12px 'Microsoft YaHei', sans-serif";
+          ctx.fillText("S△ADC = 27/4 = 6.75", t.toX(-0.8), t.toY(1.1));
+          ctx.restore();
+        }
+
+        const ye = f2(m);
+        const yf = f1(m);
+        const isFlip = m < -1 - 1e-4;
+        const isZero = Math.abs(m + 1) < 0.02;
+        const efLen = Math.abs(yf - ye);
+        const area = 0.5 * efLen * 2.5;
+        const isHit = Math.abs(area - 9) < 0.12;
+
+        // 5. 割补辅助三角形 △AEF / △BEF
+        if (chkSplit.checked && !isZero) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.85)";
+          ctx.lineWidth = 1.2;
+          // 虚线表示延伸到 F 的三角形边
+          ctx.beginPath();
+          ctx.moveTo(t.toX(A.x), t.toY(A.y));
+          ctx.lineTo(t.toX(m), t.toY(yf));
+          ctx.moveTo(t.toX(B.x), t.toY(B.y));
+          ctx.lineTo(t.toX(m), t.toY(yf));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 6. 阴影三角形 △ABE
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(t.toX(A.x), t.toY(A.y));
+        ctx.lineTo(t.toX(B.x), t.toY(B.y));
+        ctx.lineTo(t.toX(m), t.toY(ye));
+        ctx.closePath();
+        ctx.fillStyle = isHit
+          ? "rgba(5, 150, 105, 0.24)"
+          : isFlip
+            ? "rgba(220, 38, 38, 0.16)"
+            : "rgba(234, 88, 12, 0.16)";
+        ctx.fill();
+        ctx.strokeStyle = isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+
+        // 7. 两条直线 l1 与 l2
+        ctx.save();
+        // l1: y = 2x + 5
+        ctx.strokeStyle = "#1d4ed8";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(t.toX(-4.6), t.toY(f1(-4.6)));
+        ctx.lineTo(t.toX(2.4), t.toY(f1(2.4)));
+        ctx.stroke();
+        ctx.fillStyle = "#1d4ed8";
+        ctx.font = "800 13px 'Microsoft YaHei', sans-serif";
+        ctx.fillText("l₁: y = 2x + 5", t.toX(0.55), t.toY(f1(0.55)) - 8);
+
+        // l2: y = -x + 2
+        ctx.strokeStyle = "#059669";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(t.toX(-4.8), t.toY(f2(-4.8)));
+        ctx.lineTo(t.toX(3.3), t.toY(f2(3.3)));
+        ctx.stroke();
+        ctx.fillStyle = "#059669";
+        ctx.fillText("l₂: y = -x + 2", t.toX(1.3), t.toY(f2(1.3)) - 12);
+        ctx.restore();
+
+        // 8. 水平宽标记 |xB - xA| = 5/2
+        if (chkWidth.checked) {
+          ctx.save();
+          const yBrace = t.toY(-1.25);
+          const xA = t.toX(A.x);
+          const xB = t.toX(B.x);
+          ctx.strokeStyle = "#7c3aed";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(xA, yBrace);
+          ctx.lineTo(xB, yBrace);
+          ctx.moveTo(xA, yBrace - 5);
+          ctx.lineTo(xA, yBrace + 5);
+          ctx.moveTo(xB, yBrace - 5);
+          ctx.lineTo(xB, yBrace + 5);
+          ctx.stroke();
+          // 垂直到 A、B 的细虚线
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = "rgba(124, 58, 237, 0.45)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(xA, t.toY(0));
+          ctx.lineTo(xA, yBrace);
+          ctx.moveTo(xB, t.toY(0));
+          ctx.lineTo(xB, yBrace);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#6d28d9";
+          ctx.font = "800 12.5px 'Microsoft YaHei', sans-serif";
+          ctx.fillText("水平宽 = 5/2", (xA + xB) / 2 - 36, yBrace + 18);
+          ctx.restore();
+        }
+
+        // 9. 铅锤线 EF（核心高亮）
+        ctx.save();
+        const pxM = t.toX(m);
+        const pyE = t.toY(ye);
+        const pyF = t.toY(yf);
+        // 延长至 x 轴的细虚线
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "rgba(100, 116, 139, 0.5)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pxM, y0);
+        ctx.lineTo(pxM, Math.min(pyE, pyF));
+        ctx.moveTo(pxM, y0);
+        ctx.lineTo(pxM, Math.max(pyE, pyF));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 粗高亮铅锤段 EF
+        if (!isZero) {
+          ctx.strokeStyle = isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(pxM, pyE);
+          ctx.lineTo(pxM, pyF);
+          ctx.stroke();
+
+          // 中点标 EF 长度
+          const midY = (pyE + pyF) / 2;
+          ctx.fillStyle = isHit ? "#065f46" : isFlip ? "#b91c1c" : "#c2410c";
+          ctx.font = "800 13px 'Microsoft YaHei', sans-serif";
+          const labelTxt = "EF = " + (Math.abs(efLen - 7.2) < 0.05 ? "36/5 (7.2)" : efLen.toFixed(2));
+          ctx.fillText(labelTxt, pxM + 9, midY + 4);
+        }
+        ctx.restore();
+
+        // 10. 标记双解幽灵锚点（淡环提示两个解的位置）
+        [SOL1, SOL2].forEach((sx, idx) => {
+          const px = t.toX(sx);
+          const py = t.toY(f2(sx));
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(px, py, 9, 0, Math.PI * 2);
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = idx === 0 ? "rgba(234, 88, 12, 0.55)" : "rgba(220, 38, 38, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // 11. 静态点与动点
+        drawPoint(t, A.x, A.y, "#1e293b", "A(-5/2, 0)", -74, -10, 5);
+        drawPoint(t, B.x, B.y, "#1e293b", "B(0, 5)", 10, 4, 5);
+        drawPoint(t, C.x, C.y, "#64748b", "C(2, 0)", 6, 18, 4.5);
+        drawPoint(t, D.x, D.y, "#7c3aed", "D(-1, 3)", -62, -10, 5.5);
+
+        // 动点 E（大圆可拖拽）与铅锤交点 F
+        drawPoint(t, m, yf, "#1d4ed8", "F", 10, isFlip ? 14 : -8, 6);
+        drawPoint(t, m, ye, isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c", "E (拖动)", 10, isFlip ? -10 : 16, 8);
+
+        // 12. 同步右侧数值面板
+        updatePanel(ye, yf, efLen, area, isFlip, isZero, isHit);
+      }
+
+      function updatePanel(ye, yf, efLen, area, isFlip, isZero, isHit) {
+        mReadout.textContent = "m = " + (Math.abs(m - SOL1) < 0.015 ? "7/5 (1.4)" : Math.abs(m - SOL2) < 0.015 ? "-17/5 (-3.4)" : m.toFixed(2));
+        coordE.textContent = "(" + fmtExact(m) + ", " + fmtExact(ye) + ")";
+        coordF.textContent = "(" + fmtExact(m) + ", " + fmtExact(yf) + ")";
+        valEF.textContent = Math.abs(efLen - 7.2) < 0.04 ? "36/5 = 7.20" : efLen.toFixed(2);
+        valArea.textContent = isHit ? "9.00" : area.toFixed(2);
+
+        if (isZero) {
+          signBanner.className = "sign-banner zero";
+          signBanner.textContent = "📍 动点 E 经过交点 D(-1, 3)：此时 E、F 重合，EF = 0，面积归零，准备发生上下反转！";
+        } else if (!isFlip) {
+          signBanner.className = "sign-banner pos";
+          signBanner.textContent = "⬆️ 当前 m > -1（交点 D 右侧）：F 在 E 上方，EF = yF - yE = 3m + 3 > 0";
+        } else {
+          signBanner.className = "sign-banner neg";
+          signBanner.textContent = "⬇️ 当前 m < -1（交点 D 左侧）：上下位置反转！E 在 F 上方，EF = yE - yF = -(3m + 3)";
+        }
+
+        if (m >= -2.5 && m <= 0) {
+          splitMode.textContent = "S△AEF + S△BEF（内部相加）";
+        } else if (m > 0) {
+          splitMode.textContent = "S△AEF - S△BEF（右侧大减小）";
+        } else {
+          splitMode.textContent = "S△BEF - S△AEF（左侧大减小）";
+        }
+
+        areaFormula.textContent = "= 1/2 × |" + (3 * m + 3).toFixed(2) + "| × 2.50" + (isHit ? "（恰好命中目标 9！）" : "（目标面积：9）");
+        areaBox.className = isHit ? "area-highlight hit" : "area-highlight";
+        hitBadge.className = isHit ? "hit-badge show" : "hit-badge";
+      }
+
+      function setM(val) {
+        let clamped = Math.max(-4.4, Math.min(2.6, val));
+        // 磁吸到两个精确解与交点
+        if (Math.abs(clamped - SOL1) < 0.05) clamped = SOL1;
+        else if (Math.abs(clamped - SOL2) < 0.05) clamped = SOL2;
+        else if (Math.abs(clamped - (-1)) < 0.04) clamped = -1;
+        m = clamped;
+        mSlider.value = m.toFixed(2);
+        render();
+      }
+
+      // 滑块事件
+      mSlider.addEventListener("input", () => {
+        stopPlay();
+        setM(parseFloat(mSlider.value));
+      });
+
+      // 画布拖动动点 E
+      function pointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+      }
+
+      function onDown(e) {
+        const p = pointerPos(e);
+        const t = getTransform();
+        const ex = t.toX(m);
+        const ey = t.toY(f2(m));
+        const dist = Math.hypot(p.x - ex, p.y - ey);
+        // 允许点到动点附近或直线 l2 附近直接拖动
+        const wx = t.fromX(p.x);
+        const lineY = t.toY(f2(wx));
+        if (dist < 36 || Math.abs(p.y - lineY) < 24) {
+          stopPlay();
+          dragging = true;
+          canvas.classList.add("dragging");
+          setM(wx);
+          e.preventDefault();
+        }
+      }
+
+      function onMove(e) {
+        if (!dragging) return;
+        const p = pointerPos(e);
+        const t = getTransform();
+        setM(t.fromX(p.x));
+        e.preventDefault();
+      }
+
+      function onUp() {
+        dragging = false;
+        canvas.classList.remove("dragging");
+      }
+
+      canvas.addEventListener("mousedown", onDown);
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+      canvas.addEventListener("touchstart", onDown, { passive: false });
+      window.addEventListener("touchmove", onMove, { passive: false });
+      window.addEventListener("touchend", onUp);
+
+      // 一键定位
+      document.getElementById("btnSol1").addEventListener("click", () => { stopPlay(); m = SOL1; mSlider.value = "1.40"; render(); });
+      document.getElementById("btnSol2").addEventListener("click", () => { stopPlay(); m = SOL2; mSlider.value = "-3.40"; render(); });
+      document.getElementById("btnCross").addEventListener("click", () => { stopPlay(); m = -1; mSlider.value = "-1.00"; render(); });
+      document.getElementById("btnInside").addEventListener("click", () => { stopPlay(); m = -0.5; mSlider.value = "-0.50"; render(); });
+
+      [chkWidth, chkFlip, chkSplit, chkADC].forEach((el) => el.addEventListener("change", render));
+
+      // 自动慢放（经过解一、交点 D、解二时短暂停顿）
+      function stopPlay() {
+        playing = false;
+        playBtn.textContent = "▶ 自动慢放";
+        playBtn.classList.remove("playing");
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      function stepPlay() {
+        if (!playing) return;
+        if (pauseFrames > 0) {
+          pauseFrames--;
+          rafId = requestAnimationFrame(stepPlay);
+          return;
+        }
+        const prev = m;
+        m += playDir * 0.018;
+        if (m <= -4.2) { m = -4.2; playDir = 1; }
+        if (m >= 2.2) { m = 2.2; playDir = -1; }
+
+        // 跨越关键点时精准停顿 45 帧（约 0.75 秒）
+        [SOL1, -1, SOL2].forEach((key) => {
+          if ((prev - key) * (m - key) <= 0 && Math.abs(prev - key) > 1e-4) {
+            m = key;
+            pauseFrames = 45;
+          }
+        });
+
+        mSlider.value = m.toFixed(2);
+        render();
+        rafId = requestAnimationFrame(stepPlay);
+      }
+
+      playBtn.addEventListener("click", () => {
+        if (playing) {
+          stopPlay();
+        } else {
+          playing = true;
+          playBtn.textContent = "⏸ 暂停演示";
+          playBtn.classList.add("playing");
+          if (m > 2.0) playDir = -1;
+          else if (m < -4.0) playDir = 1;
+          rafId = requestAnimationFrame(stepPlay);
+        }
+      });
+
+      resetBtn.addEventListener("click", () => {
+        stopPlay();
+        m = SOL1;
+        mSlider.value = "1.40";
+        chkWidth.checked = true;
+        chkFlip.checked = true;
+        chkSplit.checked = true;
+        chkADC.checked = false;
+        render();
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>
