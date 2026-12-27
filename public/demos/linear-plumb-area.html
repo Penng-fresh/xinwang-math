@@ -19,6 +19,7 @@
       --orange-soft: #fff7ed;
       --red: #dc2626;
       --red-soft: #fef2f2;
+      --purple: #6d28d9;
     }
 
     * {
@@ -36,6 +37,38 @@
       font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
 
+    /* 真正的上下叠式分数样式（全站零斜杠） */
+    .math-f {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      vertical-align: middle;
+      line-height: 1;
+    }
+
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      margin: 0 2px;
+      line-height: 1.05;
+      font-size: 0.86em;
+      font-weight: 800;
+    }
+
+    .frac > .num {
+      padding: 0 3px 1px;
+      border-bottom: 1.5px solid currentColor;
+      text-align: center;
+    }
+
+    .frac > .den {
+      padding: 1px 3px 0;
+      text-align: center;
+    }
+
     .app {
       display: flex;
       flex-direction: column;
@@ -44,7 +77,7 @@
       overflow: hidden;
     }
 
-    /* 顶部导航栏 */
+    /* 顶部栏 */
     .topbar {
       display: flex;
       align-items: center;
@@ -128,7 +161,7 @@
       color: #0f172a;
     }
 
-    /* 主体双栏（电脑端左右，手机端上下） */
+    /* 主体区：电脑左右双栏，手机上下单栏 */
     .main {
       display: flex;
       flex: 1;
@@ -149,10 +182,51 @@
       box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
     }
 
+    /* 画布上方极简色标图例条（把解析式和坐标移出画布，彻底给图像留呼吸感） */
+    .legend-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 7px 14px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 12.5px;
+      color: #334155;
+      flex-shrink: 0;
+    }
+
+    .legend-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .dot-blue { background: var(--blue); }
+    .dot-green { background: var(--green); }
+    .dot-purple { background: var(--purple); }
+
     .canvas-box {
       position: relative;
       flex: 1;
-      min-height: 280px;
+      min-height: 300px;
       background: #ffffff;
     }
 
@@ -168,13 +242,13 @@
       cursor: grabbing;
     }
 
-    /* 画布下方紧凑实时 HUD 状态条（手机首屏直接可见，不遮挡画布） */
+    /* 画布正下方实时状态条 */
     .hud-strip {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px 10px;
       padding: 8px 14px;
       background: #f8fafc;
       border-top: 1px solid var(--border);
@@ -184,30 +258,27 @@
     .hud-metrics {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
       flex-wrap: wrap;
       font-size: 13.5px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
 
-    .hud-metrics span b {
-      color: var(--ink);
+    .hud-metric-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
     }
 
     .hud-area {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 900;
       color: var(--orange);
     }
 
-    .hud-area.flip {
-      color: var(--red);
-    }
-
-    .hud-area.hit {
-      color: var(--green);
-    }
+    .hud-area.flip { color: var(--red); }
+    .hud-area.hit { color: var(--green); }
 
     .hud-pill {
       padding: 4px 10px;
@@ -242,12 +313,12 @@
       color: #ffffff;
     }
 
-    /* 触控友好滑块条 */
+    /* 全宽大拇指滑块 */
     .slider-bar {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 8px 14px;
+      padding: 6px 14px;
       background: #ffffff;
       border-top: 1px solid #e2e8f0;
       flex-shrink: 0;
@@ -304,12 +375,12 @@
       box-shadow: 0 1px 6px rgba(15, 23, 42, 0.28);
     }
 
-    /* 一键定位按钮条（紧贴滑块下方，电脑手机均直接可点） */
+    /* 一键定位按钮条 */
     .preset-strip {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 7px;
-      padding: 8px 12px 10px;
+      padding: 7px 12px 10px;
       background: #f8fafc;
       border-top: 1px solid #e2e8f0;
       flex-shrink: 0;
@@ -319,13 +390,17 @@
       border: 1.5px solid var(--border);
       background: #ffffff;
       color: var(--ink);
-      border-radius: 9px;
-      padding: 8px 6px;
+      border-radius: 10px;
+      padding: 6px 6px;
       font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
-      text-align: center;
-      line-height: 1.25;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      line-height: 1.2;
       transition: all 0.15s;
     }
 
@@ -347,9 +422,15 @@
       color: #991b1b;
     }
 
-    /* 右侧/下方详解栏 */
+    .preset-sub {
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.85;
+    }
+
+    /* 右侧（手机下方）详解栏 */
     .sidebar {
-      width: 380px;
+      width: 390px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
@@ -378,8 +459,8 @@
     }
 
     .problem-text {
-      font-size: 13px;
-      line-height: 1.65;
+      font-size: 13.5px;
+      line-height: 1.9;
       color: #334155;
       margin: 0;
     }
@@ -389,7 +470,7 @@
       border-radius: 10px;
       font-size: 12.5px;
       font-weight: 700;
-      line-height: 1.5;
+      line-height: 1.55;
       margin-bottom: 9px;
       border: 1.5px solid;
     }
@@ -415,8 +496,8 @@
     .metric-row {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
-      padding: 5px 0;
+      align-items: center;
+      padding: 6px 0;
       border-bottom: 1px dashed #e2e8f0;
       font-size: 13px;
       gap: 8px;
@@ -436,16 +517,19 @@
       color: var(--ink);
       text-align: right;
       font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
     }
 
     .area-highlight {
-      margin-top: 8px;
-      padding: 9px 11px;
+      margin-top: 9px;
+      padding: 10px 12px;
       border-radius: 10px;
       background: #f8fafc;
       border: 1.5px solid var(--border);
       font-size: 13.5px;
-      line-height: 1.55;
+      line-height: 1.7;
     }
 
     .area-highlight.hit {
@@ -457,12 +541,12 @@
     .area-big {
       font-size: 19px;
       font-weight: 900;
+      margin-left: 3px;
     }
 
-    /* 辅助开关 */
     .toggle-list {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr 1fr;
       gap: 7px;
     }
 
@@ -470,8 +554,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 8px 10px;
+      gap: 6px;
+      padding: 8px 9px;
       border-radius: 10px;
       border: 1.5px solid var(--border);
       background: #f8fafc;
@@ -488,7 +572,6 @@
       cursor: pointer;
     }
 
-    /* 折叠规范步骤 */
     details.steps-box summary {
       cursor: pointer;
       font-size: 14px;
@@ -506,18 +589,18 @@
 
     .steps-body {
       margin-top: 9px;
-      font-size: 13px;
-      line-height: 1.75;
+      font-size: 13.5px;
+      line-height: 2.05;
       color: #334155;
       border-top: 1px solid #e2e8f0;
       padding-top: 8px;
     }
 
     .steps-body p {
-      margin: 4px 0;
+      margin: 3px 0;
     }
 
-    /* 手机端深度自适应（确保首屏一屏操控：画布 + HUD + 全宽滑块 + 4个定位键） */
+    /* 手机竖屏深度优化 */
     @media (max-width: 860px) {
       html, body {
         height: auto;
@@ -549,7 +632,7 @@
       }
 
       .btn-top {
-        padding: 5px 9px;
+        padding: 5px 10px;
         font-size: 12px;
       }
 
@@ -567,15 +650,21 @@
         border-radius: 14px;
       }
 
+      .legend-bar {
+        padding: 6px 10px;
+        font-size: 12px;
+        gap: 4px 10px;
+      }
+
+      /* 竖屏匹配图形高宽比，主体占满画布，消除大片两侧空白 */
       .canvas-box {
-        height: 44vh;
-        min-height: 270px;
-        max-height: 360px;
+        height: 46vh;
+        min-height: 300px;
+        max-height: 400px;
       }
 
       .hud-strip {
         padding: 7px 10px;
-        gap: 6px;
       }
 
       .hud-metrics {
@@ -584,7 +673,7 @@
       }
 
       .hud-area {
-        font-size: 14px;
+        font-size: 15px;
       }
 
       .hud-pill {
@@ -593,7 +682,7 @@
       }
 
       .slider-bar {
-        padding: 6px 12px;
+        padding: 5px 12px;
       }
 
       .slider-hint {
@@ -603,12 +692,7 @@
       .preset-strip {
         grid-template-columns: 1fr 1fr;
         gap: 6px;
-        padding: 7px 10px 9px;
-      }
-
-      .preset-btn {
-        padding: 8px 6px;
-        font-size: 12.5px;
+        padding: 6px 10px 9px;
       }
 
       .sidebar {
@@ -621,16 +705,6 @@
       .card {
         padding: 12px;
         border-radius: 12px;
-      }
-
-      .toggle-list {
-        grid-template-columns: 1fr 1fr;
-        gap: 6px;
-      }
-
-      .toggle-item {
-        padding: 7px 8px;
-        font-size: 12px;
       }
     }
   </style>
@@ -653,32 +727,63 @@
 
     <div class="main">
       <section class="stage-wrap">
+        <!-- 图外极简色标图例：解析式与关键点坐标都在这里，画布内干干净净 -->
+        <div class="legend-bar">
+          <div class="legend-group">
+            <span class="legend-item" style="color: var(--blue);">
+              <span class="dot dot-blue"></span>l<sub>1</sub>: y = 2x + 5
+            </span>
+            <span class="legend-item" style="color: var(--green);">
+              <span class="dot dot-green"></span>l<sub>2</sub>: y = −x + 2
+            </span>
+            <span class="legend-item" style="color: var(--purple);">
+              <span class="dot dot-purple"></span>交点 D(−1, 3)
+            </span>
+          </div>
+          <div class="legend-group" style="color: var(--muted); font-size: 12px;">
+            <span>A(<span class="math-f">−<span class="frac"><span class="num">5</span><span class="den">2</span></span></span>, 0)</span>
+            <span>B(0, 5)</span>
+          </div>
+        </div>
+
         <div class="canvas-box">
           <canvas id="geoCanvas"></canvas>
         </div>
 
-        <!-- 实时 HUD 条：电脑和手机都在画布正下方一眼可见 -->
+        <!-- 实时 HUD 条：叠式真分数，无斜杠 -->
         <div class="hud-strip">
           <div class="hud-metrics">
-            <span>m = <b id="hudM">7/5</b></span>
-            <span>EF = <b id="hudEF">36/5</b></span>
-            <span>面积 <span id="hudArea" class="hud-area">9.00</span></span>
+            <span class="hud-metric-chip">m = <b id="hudM"></b></span>
+            <span class="hud-metric-chip">EF = <b id="hudEF"></b></span>
+            <span class="hud-metric-chip">S<sub>△ABE</sub> = <span id="hudArea" class="hud-area">9</span></span>
           </div>
           <div id="hudPill" class="hud-pill pos">⬆ F 在 E 上</div>
         </div>
 
         <!-- 全宽大拇指滑块 -->
         <div class="slider-bar">
-          <span class="slider-hint">拖动动点 E（m）</span>
-          <input id="mSlider" class="slider-input" type="range" min="-4.4" max="2.6" step="0.01" value="1.4" aria-label="调整动点横坐标 m" />
+          <span class="slider-hint">拖动动点 E（横坐标 m）</span>
+          <input id="mSlider" class="slider-input" type="range" min="-4.0" max="2.1" step="0.01" value="1.4" aria-label="调整动点横坐标 m" />
         </div>
 
-        <!-- 4 个关键点一键定位 -->
+        <!-- 4 个关键点一键定位（全部叠式分数） -->
         <div class="preset-strip">
-          <button class="preset-btn sol1" id="btnSol1" type="button">解一：m = 7/5<br /><small>F 在上 · 面积 9</small></button>
-          <button class="preset-btn sol2" id="btnSol2" type="button">解二：m = -17/5<br /><small>E 在上 · 面积 9</small></button>
-          <button class="preset-btn" id="btnCross" type="button">交点 D：m = -1<br /><small>上下反转界</small></button>
-          <button class="preset-btn" id="btnInside" type="button">中间区：m = -0.5<br /><small>割成两块相加</small></button>
+          <button class="preset-btn sol1" id="btnSol1" type="button">
+            <span>解一：m = <span class="frac"><span class="num">7</span><span class="den">5</span></span></span>
+            <span class="preset-sub">F 在上 · 面积 9</span>
+          </button>
+          <button class="preset-btn sol2" id="btnSol2" type="button">
+            <span>解二：m = <span class="math-f">−<span class="frac"><span class="num">17</span><span class="den">5</span></span></span></span>
+            <span class="preset-sub">E 在上 · 面积 9</span>
+          </button>
+          <button class="preset-btn" id="btnCross" type="button">
+            <span>交点 D：m = −1</span>
+            <span class="preset-sub">上下反转界</span>
+          </button>
+          <button class="preset-btn" id="btnInside" type="button">
+            <span>中间区：m = <span class="math-f">−<span class="frac"><span class="num">1</span><span class="den">2</span></span></span></span>
+            <span class="preset-sub">割成两块相加</span>
+          </button>
         </div>
       </section>
 
@@ -687,49 +792,42 @@
           <h2 class="card-title">📐 实时铅锤法拆解</h2>
           <div id="signBanner" class="sign-banner pos"></div>
           <div class="metric-row">
-            <span class="metric-k">动点 E（在 l₂ 上）</span>
+            <span class="metric-k">动点 E（在 l<sub>2</sub> 上）</span>
             <span class="metric-v" id="coordE"></span>
           </div>
           <div class="metric-row">
-            <span class="metric-k">铅锤交点 F（在 l₁ 上）</span>
+            <span class="metric-k">铅锤交点 F（在 l<sub>1</sub> 上）</span>
             <span class="metric-v" id="coordF"></span>
           </div>
           <div class="metric-row">
-            <span class="metric-k">铅锤高 EF = |y<sub>F</sub> - y<sub>E</sub>|</span>
+            <span class="metric-k">铅锤高 EF = |y<sub>F</sub> − y<sub>E</sub>|</span>
             <span class="metric-v" id="valEF"></span>
           </div>
           <div class="metric-row">
-            <span class="metric-k">水平宽 |x<sub>B</sub> - x<sub>A</sub>|（恒定）</span>
-            <span class="metric-v">5/2 = 2.50</span>
+            <span class="metric-k">水平宽 |x<sub>B</sub> − x<sub>A</sub>|（恒定）</span>
+            <span class="metric-v"><span class="frac"><span class="num">5</span><span class="den">2</span></span></span>
           </div>
           <div class="metric-row">
             <span class="metric-k">割补拆分方式</span>
             <span class="metric-v" id="splitMode"></span>
           </div>
           <div id="areaBox" class="area-highlight">
-            <div>S<sub>△ABE</sub> = 1/2 × EF × 5/2 = <span class="area-big" id="valArea"></span></div>
-            <div id="areaFormula" style="font-size: 12px; color: #475569; margin-top: 2px;"></div>
+            <div>
+              S<sub>△ABE</sub> = <span class="frac"><span class="num">1</span><span class="den">2</span></span> × EF × <span class="frac"><span class="num">5</span><span class="den">2</span></span> = <span class="area-big" id="valArea"></span>
+            </div>
+            <div id="areaFormula" style="font-size: 12.5px; color: #475569; margin-top: 2px;"></div>
           </div>
         </div>
 
         <div class="card">
-          <h2 class="card-title">📌 题目条件（第 15 题）</h2>
-          <p class="problem-text">
-            直线 <b>l₁: y = 2x + 5</b> 交 x 轴于 <b>A(-5/2, 0)</b>、交 y 轴于 <b>B(0, 5)</b>；<br />
-            直线 <b>l₂: y = -x + 2</b> 交 x 轴于 <b>C(2, 0)</b>，两直线交于 <b>D(-1, 3)</b>。<br />
-            动点 <b>E(m, -m + 2)</b> 在直线 l₂ 上运动，过 E 作铅锤线交 l₁ 于 <b>F(m, 2m + 5)</b>，求使 <b>S<sub>△ABE</sub> = 9</b> 的点 E 坐标。
-          </p>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">👁️ 辅助线显示开关</h2>
+          <h2 class="card-title">👁️ 图像显示开关</h2>
           <div class="toggle-list">
             <label class="toggle-item">
-              <span>水平宽 5/2</span>
+              <span>水平宽 <span class="frac"><span class="num">5</span><span class="den">2</span></span></span>
               <input id="chkWidth" type="checkbox" checked />
             </label>
             <label class="toggle-item">
-              <span>反转线 x=-1</span>
+              <span>反转线 x = −1</span>
               <input id="chkFlip" type="checkbox" checked />
             </label>
             <label class="toggle-item">
@@ -737,30 +835,43 @@
               <input id="chkSplit" type="checkbox" checked />
             </label>
             <label class="toggle-item">
-              <span>前问 △ADC</span>
+              <span>图内详标坐标</span>
+              <input id="chkDetail" type="checkbox" />
+            </label>
+            <label class="toggle-item" style="grid-column: 1 / -1;">
+              <span>显示前问定三角形 △ADC（面积 <span class="frac"><span class="num">27</span><span class="den">4</span></span>）</span>
               <input id="chkADC" type="checkbox" />
             </label>
           </div>
         </div>
 
         <div class="card">
+          <h2 class="card-title">📌 题目条件（第 15 题）</h2>
+          <p class="problem-text">
+            直线 <b>l<sub>1</sub>: y = 2x + 5</b> 交 x 轴于 <b>A(<span class="math-f">−<span class="frac"><span class="num">5</span><span class="den">2</span></span></span>, 0)</b>、交 y 轴于 <b>B(0, 5)</b>；<br />
+            直线 <b>l<sub>2</sub>: y = −x + 2</b> 交 x 轴于 <b>C(2, 0)</b>，两直线交于 <b>D(−1, 3)</b>。<br />
+            动点 <b>E(m, −m + 2)</b> 在直线 l<sub>2</sub> 上运动，过 E 作铅锤线交 l<sub>1</sub> 于 <b>F(m, 2m + 5)</b>，求使 <b>S<sub>△ABE</sub> = 9</b> 的点 E 坐标。
+          </p>
+        </div>
+
+        <div class="card">
           <details id="stepsDetails" class="steps-box" open>
             <summary>
               <span>📝 课堂规范解答（一步一行）</span>
-              <span style="font-size: 12px; color: #64748b;">点击展开/收起</span>
+              <span style="font-size: 12px; color: #64748b;">点击展开或收起</span>
             </summary>
             <div class="steps-body">
               <p>设动点 E 的横坐标为 m，</p>
-              <p>∵ 点 E 在直线 l₂: y = -x + 2 上，点 F 在直线 l₁: y = 2x + 5 上，</p>
-              <p>∴ E(m, -m + 2)，F(m, 2m + 5)。</p>
-              <p>∴ 铅锤高 EF = |(2m + 5) - (-m + 2)| = |3m + 3|。</p>
-              <p>∵ A(-5/2, 0)，B(0, 5)，水平宽 |x<sub>B</sub> - x<sub>A</sub>| = 5/2，</p>
-              <p>∴ S<sub>△ABE</sub> = 1/2 × EF × 5/2 = 9，</p>
-              <p>解得 EF = 36/5，即 |3m + 3| = 36/5，</p>
-              <p>两边同除以 3（先化简再算），得 |m + 1| = 12/5，</p>
-              <p>∴ m + 1 = 12/5 或 m + 1 = -12/5，</p>
-              <p>解得 m₁ = 7/5 或 m₂ = -17/5。</p>
-              <p>代回 y = -m + 2，得 <b>E₁(7/5, 3/5)</b> 或 <b>E₂(-17/5, 27/5)</b>。</p>
+              <p>∵ 点 E 在直线 l<sub>2</sub>: y = −x + 2 上，点 F 在直线 l<sub>1</sub>: y = 2x + 5 上，</p>
+              <p>∴ E(m, −m + 2)，F(m, 2m + 5)。</p>
+              <p>∴ 铅锤高 EF = |(2m + 5) − (−m + 2)| = |3m + 3|。</p>
+              <p>∵ A(<span class="math-f">−<span class="frac"><span class="num">5</span><span class="den">2</span></span></span>, 0)，B(0, 5)，水平宽 |x<sub>B</sub> − x<sub>A</sub>| = <span class="frac"><span class="num">5</span><span class="den">2</span></span>，</p>
+              <p>∴ S<sub>△ABE</sub> = <span class="frac"><span class="num">1</span><span class="den">2</span></span> × EF × <span class="frac"><span class="num">5</span><span class="den">2</span></span> = 9，</p>
+              <p>解得 EF = <span class="frac"><span class="num">36</span><span class="den">5</span></span>，即 |3m + 3| = <span class="frac"><span class="num">36</span><span class="den">5</span></span>，</p>
+              <p>两边同除以 3（先化简再算），得 |m + 1| = <span class="frac"><span class="num">12</span><span class="den">5</span></span>，</p>
+              <p>∴ m + 1 = <span class="frac"><span class="num">12</span><span class="den">5</span></span> 或 m + 1 = <span class="math-f">−<span class="frac"><span class="num">12</span><span class="den">5</span></span></span>，</p>
+              <p>解得 m<sub>1</sub> = <span class="frac"><span class="num">7</span><span class="den">5</span></span> 或 m<sub>2</sub> = <span class="math-f">−<span class="frac"><span class="num">17</span><span class="den">5</span></span></span>。</p>
+              <p>代回 y = −m + 2，得 <b>E<sub>1</sub>(<span class="frac"><span class="num">7</span><span class="den">5</span></span>, <span class="frac"><span class="num">3</span><span class="den">5</span></span>)</b> 或 <b>E<sub>2</sub>(<span class="math-f">−<span class="frac"><span class="num">17</span><span class="den">5</span></span></span>, <span class="frac"><span class="num">27</span><span class="den">5</span></span>)</b>。</p>
             </div>
           </details>
         </div>
@@ -791,13 +902,13 @@
       const chkWidth = document.getElementById("chkWidth");
       const chkFlip = document.getElementById("chkFlip");
       const chkSplit = document.getElementById("chkSplit");
+      const chkDetail = document.getElementById("chkDetail");
       const chkADC = document.getElementById("chkADC");
       const stepsDetails = document.getElementById("stepsDetails");
 
       const playBtn = document.getElementById("playBtn");
       const resetBtn = document.getElementById("resetBtn");
 
-      // 手机端默认折叠规范解答，保持页面干净清爽
       if (window.innerWidth <= 860) {
         stepsDetails.removeAttribute("open");
       }
@@ -820,17 +931,51 @@
       function f1(x) { return 2 * x + 5; }
       function f2(x) { return -x + 2; }
 
+      // HTML 真叠式分数生成（零斜杠）
+      function makeFracHTML(num, den, isNeg) {
+        const inner = '<span class="frac"><span class="num">' + num + '</span><span class="den">' + den + '</span></span>';
+        return isNeg ? '<span class="math-f">−' + inner + '</span>' : inner;
+      }
+
+      // 将常见精确小数转为 HTML 叠式分数，非特殊值显示整洁小数
+      function fmtValHTML(v) {
+        const fracs = [
+          [1.4, 7, 5, false],
+          [0.6, 3, 5, false],
+          [7.8, 39, 5, false],
+          [-3.4, 17, 5, true],
+          [5.4, 27, 5, false],
+          [-1.8, 9, 5, true],
+          [7.2, 36, 5, false],
+          [-2.5, 5, 2, true],
+          [2.5, 5, 2, false],
+          [-0.5, 1, 2, true],
+          [1.5, 3, 2, false],
+        ];
+        for (let i = 0; i < fracs.length; i++) {
+          if (Math.abs(v - fracs[i][0]) < 0.015) {
+            return makeFracHTML(fracs[i][1], fracs[i][2], fracs[i][3]);
+          }
+        }
+        if (Math.abs(v - Math.round(v)) < 0.015) {
+          const iv = Math.round(v);
+          return iv < 0 ? "−" + Math.abs(iv) : String(iv);
+        }
+        return v < 0 ? "−" + Math.abs(v).toFixed(2) : v.toFixed(2);
+      }
+
+      // 紧致视口：围绕交点对称轴 x = -1 居中，最大化几何图形占比，消除四周大片空白
       function getTransform() {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
         const isMobile = w < 520;
         const world = isMobile
-          ? { xmin: -4.8, xmax: 3.1, ymin: -2.6, ymax: 8.8 }
-          : { xmin: -5.2, xmax: 3.6, ymin: -3.0, ymax: 9.2 };
-        const padL = isMobile ? 16 : 34;
-        const padR = isMobile ? 16 : 24;
-        const padT = isMobile ? 16 : 22;
-        const padB = isMobile ? 18 : 26;
+          ? { xmin: -4.15, xmax: 2.25, ymin: -2.35, ymax: 8.25 }
+          : { xmin: -4.5, xmax: 2.6, ymin: -2.5, ymax: 8.5 };
+        const padL = isMobile ? 12 : 24;
+        const padR = isMobile ? 12 : 24;
+        const padT = isMobile ? 12 : 18;
+        const padB = isMobile ? 14 : 20;
         const uw = w - padL - padR;
         const uh = h - padT - padB;
         const rx = world.xmax - world.xmin;
@@ -849,41 +994,6 @@
         };
       }
 
-      function fmtNum(v) {
-        if (Math.abs(v - Math.round(v)) < 1e-6) return String(Math.round(v));
-        return v.toFixed(2);
-      }
-
-      function fmtShort(v) {
-        const table = [
-          [1.4, "7/5"],
-          [-3.4, "-17/5"],
-          [7.2, "36/5"],
-          [-1, "-1"],
-        ];
-        for (let i = 0; i < table.length; i++) {
-          if (Math.abs(v - table[i][0]) < 0.02) return table[i][1];
-        }
-        return v.toFixed(2);
-      }
-
-      function fmtExact(v) {
-        const table = [
-          [1.4, "7/5 (1.4)"],
-          [0.6, "3/5 (0.6)"],
-          [7.8, "39/5 (7.8)"],
-          [-3.4, "-17/5 (-3.4)"],
-          [5.4, "27/5 (5.4)"],
-          [-1.8, "-9/5 (-1.8)"],
-          [7.2, "36/5 (7.2)"],
-          [-2.5, "-5/2 (-2.5)"],
-        ];
-        for (let i = 0; i < table.length; i++) {
-          if (Math.abs(v - table[i][0]) < 0.015) return table[i][1];
-        }
-        return fmtNum(v);
-      }
-
       function resizeCanvas() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = canvas.clientWidth;
@@ -895,21 +1005,66 @@
         render();
       }
 
-      // 带半透明白底 + 防越界夹紧的智能文字标签
-      function drawBadgeText(t, text, px, py, color, fontSize) {
+      // 带半透明白底 + 边界夹紧的单行文字
+      function drawLabel(t, text, px, py, color, fontSize) {
         ctx.save();
-        const size = fontSize || (t.isMobile ? 11.5 : 13);
+        const size = fontSize || (t.isMobile ? 12.5 : 14);
         ctx.font = "800 " + size + "px 'Microsoft YaHei', 'PingFang SC', sans-serif";
         const tw = ctx.measureText(text).width;
-        const padX = 4;
-        const boxH = size + 5;
-        let x = Math.max(6, Math.min(t.w - tw - padX * 2 - 6, px));
-        let y = Math.max(boxH + 4, Math.min(t.h - 6, py));
+        const padX = 3.5;
+        const boxH = size + 4;
+        const x = Math.max(5, Math.min(t.w - tw - padX * 2 - 5, px));
+        const y = Math.max(boxH + 3, Math.min(t.h - 5, py));
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
         ctx.fillRect(x - padX, y - size - 1, tw + padX * 2, boxH);
         ctx.fillStyle = color;
         ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+
+      // Canvas 真上下叠式分数绘制（带白底防压线，零斜杠）
+      function drawCanvasFrac(t, cx, cy, prefix, num, den, color, fontSize) {
+        ctx.save();
+        const fs = fontSize || (t.isMobile ? 11 : 12.5);
+        const fSmall = Math.max(10, fs - 1);
+        ctx.font = "800 " + fs + "px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+        const preW = prefix ? ctx.measureText(prefix).width + 3 : 0;
+        ctx.font = "800 " + fSmall + "px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+        const fracW = Math.max(ctx.measureText(num).width, ctx.measureText(den).width) + 6;
+        const totalW = preW + fracW;
+        const totalH = fSmall * 2 + 8;
+
+        const left = Math.max(6, Math.min(t.w - totalW - 6, cx - totalW / 2));
+        const midY = Math.max(totalH / 2 + 4, Math.min(t.h - totalH / 2 - 4, cy));
+
+        // 柔和白底护框
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fillRect(left - 3, midY - totalH / 2, totalW + 6, totalH);
+
+        ctx.fillStyle = color;
+        if (prefix) {
+          ctx.font = "800 " + fs + "px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+          ctx.textBaseline = "middle";
+          ctx.textAlign = "left";
+          ctx.fillText(prefix, left, midY);
+        }
+
+        const fCenter = left + preW + fracW / 2;
+        ctx.font = "800 " + fSmall + "px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(num, fCenter, midY - 1.5);
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(left + preW + 1, midY);
+        ctx.lineTo(left + totalW - 1, midY);
+        ctx.stroke();
+
+        ctx.textBaseline = "top";
+        ctx.fillText(den, fCenter, midY + 1.5);
         ctx.restore();
       }
 
@@ -927,7 +1082,7 @@
         ctx.restore();
 
         if (label) {
-          drawBadgeText(t, label, px + (dx || 8), py + (dy || -8), color);
+          drawLabel(t, label, px + (dx || 8), py + (dy || -8), color);
         }
       }
 
@@ -935,18 +1090,22 @@
         const t = getTransform();
         ctx.clearRect(0, 0, t.w, t.h);
 
-        // 1. 网格线
+        // 1. 极淡网格线
         ctx.save();
-        ctx.strokeStyle = "#e2e8f0";
+        ctx.strokeStyle = "#eef2f6";
         ctx.lineWidth = 1;
-        for (let gx = Math.ceil(t.world.xmin); gx <= Math.floor(t.world.xmax); gx++) {
+        const minGX = Math.floor(t.fromX(0));
+        const maxGX = Math.ceil(t.fromX(t.w));
+        const minGY = Math.floor(t.fromY(t.h));
+        const maxGY = Math.ceil(t.fromY(0));
+        for (let gx = minGX; gx <= maxGX; gx++) {
           const px = t.toX(gx);
           ctx.beginPath();
           ctx.moveTo(px, 0);
           ctx.lineTo(px, t.h);
           ctx.stroke();
         }
-        for (let gy = Math.ceil(t.world.ymin); gy <= Math.floor(t.world.ymax); gy++) {
+        for (let gy = minGY; gy <= maxGY; gy++) {
           const py = t.toY(gy);
           ctx.beginPath();
           ctx.moveTo(0, py);
@@ -955,64 +1114,85 @@
         }
         ctx.restore();
 
-        // 2. 坐标轴
+        // 2. 坐标轴（简洁不压点）
         ctx.save();
-        ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.4;
         const x0 = t.toX(0);
         const y0 = t.toY(0);
+
         ctx.beginPath();
-        ctx.moveTo(6, y0);
-        ctx.lineTo(t.w - 6, y0);
+        ctx.moveTo(8, y0);
+        ctx.lineTo(t.w - 8, y0);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(t.w - 13, y0 - 4);
-        ctx.lineTo(t.w - 6, y0);
-        ctx.lineTo(t.w - 13, y0 + 4);
+        ctx.moveTo(t.w - 14, y0 - 3.5);
+        ctx.lineTo(t.w - 8, y0);
+        ctx.lineTo(t.w - 14, y0 + 3.5);
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.moveTo(x0, t.h - 6);
-        ctx.lineTo(x0, 6);
+        ctx.moveTo(x0, t.h - 8);
+        ctx.lineTo(x0, 8);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(x0 - 4, 13);
-        ctx.lineTo(x0, 6);
-        ctx.lineTo(x0 + 4, 13);
+        ctx.moveTo(x0 - 3.5, 14);
+        ctx.lineTo(x0, 8);
+        ctx.lineTo(x0 + 3.5, 14);
         ctx.stroke();
 
-        ctx.fillStyle = "#64748b";
-        ctx.font = (t.isMobile ? "600 10px" : "600 11px") + " sans-serif";
-        const stepX = t.isMobile ? 2 : 1;
-        const stepY = t.isMobile ? 2 : 1;
-        for (let gx = Math.ceil(t.world.xmin); gx <= Math.floor(t.world.xmax); gx++) {
-          if (gx === 0 || (t.isMobile && gx % stepX !== 0)) continue;
-          ctx.fillText(String(gx), t.toX(gx) - 4, y0 + 13);
+        // 极简刻度小短线（详标模式才显示数字，精简模式免杂乱）
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1;
+        for (let gx = minGX; gx <= maxGX; gx++) {
+          if (gx === 0) continue;
+          const px = t.toX(gx);
+          ctx.beginPath();
+          ctx.moveTo(px, y0 - 3);
+          ctx.lineTo(px, y0 + 3);
+          ctx.stroke();
+          if (chkDetail.checked && gx !== -2 && gx !== 2) {
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "600 10px sans-serif";
+            ctx.fillText(String(gx), px - 4, y0 + 14);
+          }
         }
-        for (let gy = Math.ceil(t.world.ymin); gy <= Math.floor(t.world.ymax); gy++) {
-          if (gy === 0 || (t.isMobile && gy % stepY !== 0)) continue;
-          ctx.fillText(String(gy), x0 + 5, t.toY(gy) + 3);
+        for (let gy = minGY; gy <= maxGY; gy++) {
+          if (gy === 0) continue;
+          const py = t.toY(gy);
+          ctx.beginPath();
+          ctx.moveTo(x0 - 3, py);
+          ctx.lineTo(x0 + 3, py);
+          ctx.stroke();
+          if (chkDetail.checked && gy !== 5) {
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "600 10px sans-serif";
+            ctx.fillText(String(gy), x0 + 6, py + 3);
+          }
         }
-        ctx.fillText("O", x0 - 12, y0 + 13);
+
+        ctx.fillStyle = "#475569";
         ctx.font = "700 12px sans-serif";
-        ctx.fillStyle = "#334155";
+        ctx.fillText("O", x0 - 13, y0 + 14);
         ctx.fillText("x", t.w - 16, y0 + 15);
-        ctx.fillText("y", x0 + 8, 16);
+        ctx.fillText("y", x0 + 7, 16);
         ctx.restore();
 
         // 3. 交点翻转警戒线 x = -1
         if (chkFlip.checked) {
           ctx.save();
-          ctx.setLineDash([5, 4]);
-          ctx.strokeStyle = "rgba(100, 116, 139, 0.55)";
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = "rgba(109, 40, 217, 0.32)";
           ctx.lineWidth = 1.3;
           const pxD = t.toX(-1);
           ctx.beginPath();
-          ctx.moveTo(pxD, 10);
-          ctx.lineTo(pxD, t.h - 10);
+          ctx.moveTo(pxD, 8);
+          ctx.lineTo(pxD, t.h - 8);
           ctx.stroke();
           ctx.restore();
-          drawBadgeText(t, t.isMobile ? "反转线 x=-1" : "上下反转分界 x = -1", pxD + 5, 22, "#64748b", t.isMobile ? 10.5 : 12);
+          if (chkDetail.checked) {
+            drawLabel(t, "x = −1", pxD + 5, 20, "#6d28d9", 11);
+          }
         }
 
         // 4. 可选：前问定三角形 △ADC
@@ -1029,7 +1209,7 @@
           ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.restore();
-          drawBadgeText(t, "S△ADC=27/4", t.toX(-0.9), t.toY(1.0), "#047857", t.isMobile ? 11 : 12);
+          drawCanvasFrac(t, t.toX(-0.4), t.toY(1.05), "S =", "27", "4", "#047857", 11);
         }
 
         const ye = f2(m);
@@ -1040,7 +1220,7 @@
         const area = 0.5 * efLen * 2.5;
         const isHit = Math.abs(area - 9) < 0.12;
 
-        // 5. 割补辅助三角形虚线
+        // 5. 割补辅助虚线
         if (chkSplit.checked && !isZero) {
           ctx.save();
           ctx.setLineDash([4, 4]);
@@ -1063,44 +1243,44 @@
         ctx.lineTo(t.toX(m), t.toY(ye));
         ctx.closePath();
         ctx.fillStyle = isHit
-          ? "rgba(5, 150, 105, 0.23)"
+          ? "rgba(5, 150, 105, 0.22)"
           : isFlip
-            ? "rgba(220, 38, 38, 0.16)"
-            : "rgba(234, 88, 12, 0.16)";
+            ? "rgba(220, 38, 38, 0.15)"
+            : "rgba(234, 88, 12, 0.15)";
         ctx.fill();
         ctx.strokeStyle = isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c";
         ctx.lineWidth = 2.2;
         ctx.stroke();
         ctx.restore();
 
-        // 7. 两条直线 l1 与 l2
+        // 7. 两条直线 l1 与 l2（图内仅留极简角标 l1、l2，不放长串解析式）
         ctx.save();
         ctx.strokeStyle = "#1d4ed8";
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(t.toX(-4.5), t.toY(f1(-4.5)));
-        ctx.lineTo(t.toX(2.1), t.toY(f1(2.1)));
+        ctx.moveTo(t.toX(minGX - 1), t.toY(f1(minGX - 1)));
+        ctx.lineTo(t.toX(maxGX + 1), t.toY(f1(maxGX + 1)));
         ctx.stroke();
 
         ctx.strokeStyle = "#059669";
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(t.toX(-4.6), t.toY(f2(-4.6)));
-        ctx.lineTo(t.toX(3.0), t.toY(f2(3.0)));
+        ctx.moveTo(t.toX(minGX - 1), t.toY(f2(minGX - 1)));
+        ctx.lineTo(t.toX(maxGX + 1), t.toY(f2(maxGX + 1)));
         ctx.stroke();
         ctx.restore();
 
-        drawBadgeText(t, "l₁: y=2x+5", t.toX(0.6), t.toY(7.4), "#1d4ed8", t.isMobile ? 11 : 12.5);
-        drawBadgeText(t, "l₂: y=-x+2", t.toX(1.3), t.toY(1.3), "#059669", t.isMobile ? 11 : 12.5);
+        drawLabel(t, "l₁", t.toX(0.65), t.toY(6.9), "#1d4ed8", 13);
+        drawLabel(t, "l₂", t.toX(1.7), t.toY(0.9), "#059669", 13);
 
-        // 8. 水平宽标记 |xB - xA| = 5/2
+        // 8. 水平宽标记（真叠式分数 5/2）
         if (chkWidth.checked) {
           ctx.save();
-          const yBrace = t.toY(-1.25);
+          const yBrace = t.toY(-1.05);
           const xA = t.toX(A.x);
           const xB = t.toX(B.x);
           ctx.strokeStyle = "#7c3aed";
-          ctx.lineWidth = 1.9;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.moveTo(xA, yBrace);
           ctx.lineTo(xB, yBrace);
@@ -1109,8 +1289,9 @@
           ctx.moveTo(xB, yBrace - 4);
           ctx.lineTo(xB, yBrace + 4);
           ctx.stroke();
+
           ctx.setLineDash([3, 3]);
-          ctx.strokeStyle = "rgba(124, 58, 237, 0.45)";
+          ctx.strokeStyle = "rgba(124, 58, 237, 0.4)";
           ctx.lineWidth = 1.1;
           ctx.beginPath();
           ctx.moveTo(xA, y0);
@@ -1119,18 +1300,19 @@
           ctx.lineTo(xB, yBrace);
           ctx.stroke();
           ctx.restore();
-          drawBadgeText(t, "宽=5/2", (xA + xB) / 2 - 22, yBrace + 16, "#6d28d9", t.isMobile ? 11 : 12);
+
+          drawCanvasFrac(t, (xA + xB) / 2, yBrace + 19, "宽 ", "5", "2", "#6d28d9", t.isMobile ? 11 : 12);
         }
 
-        // 9. 铅锤线 EF（核心高亮）
+        // 9. 铅锤线 EF（自动放在三角形外侧，绝不压住红边！）
         const pxM = t.toX(m);
         const pyE = t.toY(ye);
         const pyF = t.toY(yf);
 
         ctx.save();
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = "rgba(100, 116, 139, 0.42)";
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(pxM, y0);
         ctx.lineTo(pxM, Math.min(pyE, pyF));
@@ -1149,11 +1331,20 @@
         }
         ctx.restore();
 
-        if (!isZero) {
+        if (!isZero && efLen > 1.1) {
           const midY = (pyE + pyF) / 2;
-          const efTxt = "EF=" + (Math.abs(efLen - 7.2) < 0.05 ? "36/5" : efLen.toFixed(1));
-          const efX = pxM > t.w - 95 ? pxM - 62 : pxM + 8;
-          drawBadgeText(t, efTxt, efX, midY + 4, isHit ? "#065f46" : isFlip ? "#b91c1c" : "#c2410c", t.isMobile ? 11.5 : 13);
+          const efColor = isHit ? "#065f46" : isFlip ? "#b91c1c" : "#c2410c";
+          // 关键避让：m < -1 时放在铅锤线左侧（三角形外）；m > -1 时放在右侧（三角形外）
+          const placeLeft = isFlip || pxM > t.w - 64;
+          if (chkDetail.checked) {
+            if (Math.abs(efLen - 7.2) < 0.05) {
+              drawCanvasFrac(t, placeLeft ? pxM - 30 : pxM + 30, midY, "EF=", "36", "5", efColor, 11);
+            } else {
+              drawLabel(t, "EF=" + efLen.toFixed(1), placeLeft ? pxM - 56 : pxM + 8, midY + 4, efColor, 11.5);
+            }
+          } else {
+            drawLabel(t, "EF", placeLeft ? pxM - 24 : pxM + 8, midY + 4, efColor, 12);
+          }
         }
 
         // 10. 双解锚点虚线环
@@ -1164,76 +1355,82 @@
           ctx.beginPath();
           ctx.arc(px, py, 9.5, 0, Math.PI * 2);
           ctx.setLineDash([3, 3]);
-          ctx.strokeStyle = idx === 0 ? "rgba(234, 88, 12, 0.58)" : "rgba(220, 38, 38, 0.58)";
+          ctx.strokeStyle = idx === 0 ? "rgba(234, 88, 12, 0.55)" : "rgba(220, 38, 38, 0.55)";
           ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.restore();
         });
 
-        // 11. 静态点与动点
-        drawPoint(t, A.x, A.y, "#1e293b", t.isMobile ? "A(-5/2,0)" : "A(-5/2, 0)", t.isMobile ? -56 : -70, -9, 4.5);
-        drawPoint(t, B.x, B.y, "#1e293b", "B(0,5)", 8, 4, 4.5);
-        drawPoint(t, C.x, C.y, "#64748b", "C(2,0)", 5, 16, 4);
-        drawPoint(t, D.x, D.y, "#7c3aed", "D(-1,3)", -54, -9, 5);
+        // 11. 静态点（默认仅单字母，开启详标才显示坐标）
+        drawPoint(t, A.x, A.y, "#1e293b", "A", -18, -10, 4.5);
+        drawPoint(t, B.x, B.y, "#1e293b", chkDetail.checked ? "B(0, 5)" : "B", 9, 4, 4.5);
+        if (chkADC.checked || chkDetail.checked) {
+          drawPoint(t, C.x, C.y, "#64748b", chkDetail.checked ? "C(2, 0)" : "C", 6, 17, 4);
+        }
+        drawPoint(t, D.x, D.y, "#6d28d9", chkDetail.checked ? "D(−1, 3)" : "D", chkDetail.checked ? -58 : -19, -9, 5);
 
-        const rightEdgeNear = pxM > t.w - 86;
-        drawPoint(t, m, yf, "#1d4ed8", "F", rightEdgeNear ? -18 : 9, isFlip ? 14 : -7, 5.5);
-        drawPoint(t, m, ye, isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c", rightEdgeNear ? "E" : "E(拖动)", rightEdgeNear ? -18 : 10, isFlip ? -10 : 15, t.isMobile ? 8.5 : 7.5);
+        // 12. 动点 E 与铅锤交点 F（外侧标注防压三角形）
+        const eOnLeft = isFlip || pxM > t.w - 36;
+        drawPoint(t, m, yf, "#1d4ed8", "F", eOnLeft ? -18 : 9, isFlip ? 15 : -8, 5.5);
+        drawPoint(t, m, ye, isHit ? "#059669" : isFlip ? "#dc2626" : "#ea580c", "E", eOnLeft ? -18 : 10, isFlip ? -11 : 16, 8);
 
-        // 12. 同步 HUD 与详细数值面板
         updatePanel(ye, yf, efLen, area, isFlip, isZero, isHit);
       }
 
       function updatePanel(ye, yf, efLen, area, isFlip, isZero, isHit) {
-        hudM.textContent = fmtShort(m);
-        hudEF.textContent = fmtShort(efLen);
-        hudArea.textContent = isHit ? "9.00" : area.toFixed(2);
+        hudM.innerHTML = fmtValHTML(m);
+        hudEF.innerHTML = fmtValHTML(efLen);
+        hudArea.textContent = isHit ? "9" : area.toFixed(2);
         hudArea.className = "hud-area" + (isHit ? " hit" : isFlip ? " flip" : "");
 
         if (isHit) {
           hudPill.className = "hud-pill hit";
-          hudPill.textContent = isFlip ? "🎉 面积=9（E在上）" : "🎉 面积=9（F在上）";
+          hudPill.textContent = isFlip ? "🎉 面积 = 9（E 在上）" : "🎉 面积 = 9（F 在上）";
         } else if (isZero) {
           hudPill.className = "hud-pill zero";
-          hudPill.textContent = "📍 交点 D（反转）";
+          hudPill.textContent = "📍 交点 D（翻转界）";
         } else if (!isFlip) {
           hudPill.className = "hud-pill pos";
           hudPill.textContent = "⬆ F 在 E 上";
         } else {
           hudPill.className = "hud-pill neg";
-          hudPill.textContent = "⬇ E 在 F 上（反转）";
+          hudPill.textContent = "⬇ E 在 F 上（已反转）";
         }
 
-        coordE.textContent = "(" + fmtExact(m) + ", " + fmtExact(ye) + ")";
-        coordF.textContent = "(" + fmtExact(m) + ", " + fmtExact(yf) + ")";
-        valEF.textContent = Math.abs(efLen - 7.2) < 0.04 ? "36/5 = 7.20" : efLen.toFixed(2);
-        valArea.textContent = isHit ? "9.00" : area.toFixed(2);
+        coordE.innerHTML = "(" + fmtValHTML(m) + ",&nbsp;" + fmtValHTML(ye) + ")";
+        coordF.innerHTML = "(" + fmtValHTML(m) + ",&nbsp;" + fmtValHTML(yf) + ")";
+        valEF.innerHTML = fmtValHTML(efLen);
+        valArea.textContent = isHit ? "9" : area.toFixed(2);
 
         if (isZero) {
           signBanner.className = "sign-banner zero";
-          signBanner.textContent = "📍 动点 E 经过交点 D(-1, 3)：此时 E、F 重合，EF = 0，面积归零，准备发生上下反转！";
+          signBanner.textContent = "📍 动点 E 经过交点 D(−1, 3)：此时 E、F 重合，EF = 0，面积归零，准备发生上下反转！";
         } else if (!isFlip) {
           signBanner.className = "sign-banner pos";
-          signBanner.textContent = "⬆️ 当前 m > -1（D 右侧）：F 在 E 上方，EF = yF - yE = 3m + 3 > 0";
+          signBanner.textContent = "⬆️ 当前 m > −1（D 右侧）：F 在 E 上方，EF = yF − yE = 3m + 3 > 0";
         } else {
           signBanner.className = "sign-banner neg";
-          signBanner.textContent = "⬇️ 当前 m < -1（D 左侧）：上下反转！E 在 F 上方，EF = yE - yF = -(3m + 3)";
+          signBanner.textContent = "⬇️ 当前 m < −1（D 左侧）：上下反转！E 在 F 上方，EF = yE − yF = −(3m + 3)";
         }
 
         if (m >= -2.5 && m <= 0) {
           splitMode.textContent = "S△AEF + S△BEF（内部相加）";
         } else if (m > 0) {
-          splitMode.textContent = "S△AEF - S△BEF（右侧大减小）";
+          splitMode.textContent = "S△AEF − S△BEF（右侧大减小）";
         } else {
-          splitMode.textContent = "S△BEF - S△AEF（左侧大减小）";
+          splitMode.textContent = "S△BEF − S△AEF（左侧大减小）";
         }
 
-        areaFormula.textContent = "= 1/2 × |" + (3 * m + 3).toFixed(2) + "| × 2.50" + (isHit ? "（恰好命中目标 9！）" : "（目标面积：9）");
+        const rawDiff = 3 * m + 3;
+        const diffStr = rawDiff < 0 ? "−" + Math.abs(rawDiff).toFixed(2) : rawDiff.toFixed(2);
+        areaFormula.innerHTML =
+          "= " + makeFracHTML("1", "2", false) + " × |" + diffStr + "| × " + makeFracHTML("5", "2", false) +
+          (isHit ? "（恰好命中目标 9！）" : "（目标面积：9）");
         areaBox.className = isHit ? "area-highlight hit" : "area-highlight";
       }
 
       function setM(val) {
-        let clamped = Math.max(-4.4, Math.min(2.6, val));
+        let clamped = Math.max(-4.0, Math.min(2.1, val));
         if (Math.abs(clamped - SOL1) < 0.05) clamped = SOL1;
         else if (Math.abs(clamped - SOL2) < 0.05) clamped = SOL2;
         else if (Math.abs(clamped - (-1)) < 0.04) clamped = -1;
@@ -1262,7 +1459,7 @@
         const dist = Math.hypot(p.x - ex, p.y - ey);
         const wx = t.fromX(p.x);
         const lineY = t.toY(f2(wx));
-        if (dist < 42 || Math.abs(p.y - lineY) < 28) {
+        if (dist < 44 || Math.abs(p.y - lineY) < 28) {
           stopPlay();
           dragging = true;
           canvas.classList.add("dragging");
@@ -1296,7 +1493,7 @@
       document.getElementById("btnCross").addEventListener("click", () => { stopPlay(); m = -1; mSlider.value = "-1.00"; render(); });
       document.getElementById("btnInside").addEventListener("click", () => { stopPlay(); m = -0.5; mSlider.value = "-0.50"; render(); });
 
-      [chkWidth, chkFlip, chkSplit, chkADC].forEach((el) => el.addEventListener("change", render));
+      [chkWidth, chkFlip, chkSplit, chkDetail, chkADC].forEach((el) => el.addEventListener("change", render));
 
       function stopPlay() {
         playing = false;
@@ -1314,9 +1511,9 @@
           return;
         }
         const prev = m;
-        m += playDir * 0.018;
-        if (m <= -4.2) { m = -4.2; playDir = 1; }
-        if (m >= 2.2) { m = 2.2; playDir = -1; }
+        m += playDir * 0.016;
+        if (m <= -3.8) { m = -3.8; playDir = 1; }
+        if (m >= 1.9) { m = 1.9; playDir = -1; }
 
         [SOL1, -1, SOL2].forEach((key) => {
           if ((prev - key) * (m - key) <= 0 && Math.abs(prev - key) > 1e-4) {
@@ -1337,8 +1534,8 @@
           playing = true;
           playBtn.textContent = "⏸ 暂停";
           playBtn.classList.add("playing");
-          if (m > 2.0) playDir = -1;
-          else if (m < -4.0) playDir = 1;
+          if (m > 1.7) playDir = -1;
+          else if (m < -3.6) playDir = 1;
           rafId = requestAnimationFrame(stepPlay);
         }
       });
@@ -1350,6 +1547,7 @@
         chkWidth.checked = true;
         chkFlip.checked = true;
         chkSplit.checked = true;
+        chkDetail.checked = false;
         chkADC.checked = false;
         render();
       });
