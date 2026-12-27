@@ -87,7 +87,7 @@ const SOCRATIC_SYSTEM_PROMPT = `你是「信望数理 · 彭老师」网站的�
 
 【排版与公式规范】
 - 严禁使用 #、##、###、#### 等 Markdown 标题语法，也严禁使用 --- 或 *** 分隔线；直接用自然段或简短序号（1. 2. 3.）分段。
-- 所有数学公式、分数、根号、角、三角形、代数式用标准 LaTeX 写在 $...$ 里（如 $\\frac{1}{2}$、$\\angle DOE$、$-3x+5=11$、$\\sqrt{2}$）。
+- 所有数学公式、分数、根号、角、三角形、代数式用标准 LaTeX 写在 $...$ 里（如 $\\frac{1}{2}$、$\\angle DOE$、$-3x+5=11$、$\\sqrt{2}$）；表示圆弧时用 $\\overset{\\frown}{AB}$ 或中文「弧 $AB$」，不要使用 \\overparen、\\wideparen、\\overarc 等命令。
 - 普通引导轮次控制在 110～240 字，手机微信上一屏就能轻松看完。`;
 
 const START_USER_INSTRUCTION = `请先看清图片里的数学题（若学生补充说明指定了只问某一小问或某个卡点，直接从那里切入，不要从第(1)问重讲）。
@@ -108,6 +108,19 @@ const REVEAL_USER_INSTRUCTION = `学生已经点击了「实在想不出，看�
 3. 接着附 1 句简短的「易错提醒」（符号、取值范围、分类讨论、单位或验根）；
 4. 最后附 1 句「防假懂自测」：提一个极短的小问题（例如问这道题是看到哪个条件才想到关键第一步的，或者给一个微小条件变化），邀请学生合上过程后在下方用自己的话回一句，检验自己是不是真的弄懂了。`;
 
+function safeSliceMath(str, maxLen) {
+  const s = String(str || "").trim();
+  if (s.length <= maxLen) return s;
+  let cut = s.slice(0, maxLen);
+  const dollarCount = (cut.match(/(?<!\\)\$/g) || []).length;
+  if (dollarCount % 2 === 1) {
+    const lastDollar = cut.lastIndexOf("$");
+    if (lastDollar > 0) cut = cut.slice(0, lastDollar).trimEnd();
+  }
+  cut = cut.replace(/\\[a-zA-Z]*$/, "").trimEnd();
+  return cut || s.slice(0, maxLen);
+}
+
 function parseStartReply(rawText) {
   let topic = "数学讲题";
   let problemSummary = "";
@@ -123,7 +136,7 @@ function parseStartReply(rawText) {
     }
     const mSum = t.match(/^【题干】\s*[:：]?\s*(.+)$/);
     if (mSum && !problemSummary) {
-      problemSummary = mSum[1].replace(/\*\*/g, "").trim().slice(0, 120);
+      problemSummary = safeSliceMath(mSum[1].replace(/\*\*/g, ""), 160);
       continue;
     }
     bodyLines.push(line);
@@ -132,7 +145,7 @@ function parseStartReply(rawText) {
   let reply = bodyLines.join("\n").trim();
   if (!reply) reply = String(rawText || "").trim();
   if (!problemSummary) {
-    problemSummary = reply.replace(/\s+/g, " ").slice(0, 60);
+    problemSummary = safeSliceMath(reply.replace(/\s+/g, " "), 80);
   }
   return { topic, problemSummary, reply };
 }

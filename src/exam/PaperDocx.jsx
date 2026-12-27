@@ -11,6 +11,7 @@
 import { useMemo, useRef, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import { KATEX_MACROS } from "../components/MathText.jsx";
 
 const C = {
   dark: "#2a2218",
@@ -46,7 +47,12 @@ function MathText({ text, style }) {
         if (i % 2 === 1) {
           let html = "";
           try {
-            html = katex.renderToString(p, { throwOnError: false, displayMode: false });
+            html = katex.renderToString(p, {
+              throwOnError: false,
+              displayMode: false,
+              strict: false,
+              macros: KATEX_MACROS,
+            });
           } catch (_) {
             html = "";
           }

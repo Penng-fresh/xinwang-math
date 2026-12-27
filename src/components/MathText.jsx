@@ -1,6 +1,19 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
 
+// 兼容初中几何常见但 KaTeX 原生未内置的 LaTeX 命令（圆弧、度数、直角三角形等）
+export const KATEX_MACROS = {
+  "\\overparen": "\\overset{\\frown}{#1}",
+  "\\wideparen": "\\overset{\\frown}{#1}",
+  "\\overarc": "\\overset{\\frown}{#1}",
+  "\\arc": "\\overset{\\frown}{#1}",
+  "\\textdegree": "\\degree",
+  "\\du": "\\degree",
+  "\\Rt": "\\mathrm{Rt}",
+  "\\rt": "\\mathrm{Rt}",
+  "\\parallelogram": "\\mathord{\\text{▱}}",
+};
+
 function renderKatexHtml(expr, displayMode = false) {
   const normalized = String(expr || "")
     .trim()
@@ -10,6 +23,7 @@ function renderKatexHtml(expr, displayMode = false) {
       throwOnError: false,
       displayMode: Boolean(displayMode),
       strict: false,
+      macros: KATEX_MACROS,
     });
   } catch {
     return null;
@@ -68,6 +82,7 @@ function renderInlineMath(text, keyPrefix = "m") {
       .replace(/\\triangle(?![a-zA-Z])/g, "△")
       .replace(/\\perp(?![a-zA-Z])/g, "⊥")
       .replace(/\\parallel(?![a-zA-Z])/g, "∥")
+      .replace(/\\(?:overparen|wideparen|overarc|arc)\{([^{}]+)\}/g, "弧$1")
       .replace(/\^\\circ(?![a-zA-Z])/g, "°")
       .replace(/\\circ(?![a-zA-Z])/g, "°");
     const RE = /(\d{1,3})\s*\/\s*(\d{1,3})/g;
