@@ -15,7 +15,8 @@ const GID_KEY = "xw_ahw_gid";
 const NAME_KEY = "xw_ahw_student_name";
 const RECENT_NAMES_KEY = "recent_student_names";
 const MAX_UPLOAD_IMAGES = 3;
-const HW_FETCH_TIMEOUT_MS = 110000;
+const MAX_SELECT_QUESTIONS = 10;
+const HW_FETCH_TIMEOUT_MS = 160000;
 
 async function fetchWithTimeout(url, options, timeoutMs = HW_FETCH_TIMEOUT_MS, abortRef = null) {
   const ctl = new AbortController();
@@ -277,13 +278,13 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
       setObjStartTs(Date.now());
       const prog = data.myPhotoProgress || {};
       setPhotoProgress(prog);
-      // 默认勾选未通过的必做解答题
+      // 默认勾选全部未通过的必做解答题（单次上限 10 题，家长正反两页拍 2 张即可一次传完）
       const pqs = p.photoQuestions || [];
       const todoReq = pqs.filter(
         (q) => !q.optional && prog[q.id] !== "pass_first" && prog[q.id] !== "pass_fixed"
       );
-      const defaultPick = (todoReq.length > 0 ? todoReq : pqs.filter((q) => !q.optional)).slice(0, 3);
-      setSelectedQIds((defaultPick.length > 0 ? defaultPick : pqs.slice(0, 3)).map((q) => q.id));
+      const defaultPick = (todoReq.length > 0 ? todoReq : pqs.filter((q) => !q.optional)).slice(0, MAX_SELECT_QUESTIONS);
+      setSelectedQIds((defaultPick.length > 0 ? defaultPick : pqs.slice(0, MAX_SELECT_QUESTIONS)).map((q) => q.id));
     } catch (e) {
       setPackErr(e.message || "加载作业失败");
     } finally {
@@ -557,7 +558,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
 
   const toggleQId = (qid) => {
     setSelectedQIds((prev) =>
-      prev.includes(qid) ? prev.filter((x) => x !== qid) : prev.length < 6 ? [...prev, qid] : prev
+      prev.includes(qid) ? prev.filter((x) => x !== qid) : prev.length < MAX_SELECT_QUESTIONS ? [...prev, qid] : prev
     );
   };
 
@@ -898,7 +899,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
                     {!sessionId ? (
                       <>
                         {/* 勾选本次提交题号 */}
-                        <div style={{ fontSize: 12, color: "#8a7a5a", marginBottom: 8 }}>勾选本次照片里包含的题号（建议每次拍 2～3 题，约 20～45 秒出结果最稳）：</div>
+                        <div style={{ fontSize: 12, color: "#8a7a5a", marginBottom: 8 }}>已自动勾选全部必做题（如还做了选做题可顺手点选，单次最多 {MAX_SELECT_QUESTIONS} 题）：</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
                           {packDetail.photoQuestions.map((q) => {
                             const checked = selectedQIds.includes(q.id);
@@ -958,7 +959,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
                             </div>
                           )}
                           <div style={{ fontSize: 12.5, color: "#7a6a4a", marginBottom: 10, lineHeight: 1.6 }}>
-                            手机竖直近拍，建议<b>分题或分区域拍清楚</b>（不要一整页远拍，字太小容易漏扫选择题；最多 {MAX_UPLOAD_IMAGES} 张，已选 {images.length} 张）
+                            手机竖直拍清楚，<b>正反两页可连续点 2 次「直接拍照」一次传完</b>（最多 {MAX_UPLOAD_IMAGES} 张，已选 {images.length} 张）
                           </div>
                           <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                             <button
@@ -994,7 +995,7 @@ export default function HomeworkHub({ onSwitchGrade, onSwitchTutor, onGoExam, on
                                 ? "正在识别手写步骤与题号…"
                                 : gradingSec < 25
                                 ? "AI 正在对照彭老师批改要点逐行验算…"
-                                : "多题逐行核对通常需要 25～60 秒，请耐心停留不要刷新…"}
+                                : "多题逐行核对通常需要 35～80 秒，请耐心停留不要刷新…"}
                             </div>
                             <div style={{ fontSize: 12, color: "#c8b288", marginTop: 4 }}>已用时 {gradingSec} 秒</div>
                           </div>
