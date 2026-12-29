@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import SheetImageViewer from "./SheetImageViewer.jsx";
 import { compressImageFile, isLikelyImageFile, autoOrientImageItems } from "../utils/compressImage.js";
+import { isPdfFile, inspectPdfFile, renderPdfPagesToJpegs } from "../utils/pdfToImages.js";
 
 const C = {
   dark: "#2a2218",
@@ -29,6 +30,7 @@ const C = {
 
 const GRADE_ORDER = ["初一", "初二", "初三"];
 const STATUS_TEXT = { draft: "未开放", open: "已开放", closed: "已结束" };
+const PAPER_MAX_PAGES = 8;
 
 // 模块级缓存：切页签回来秒开
 let GROUPS_CACHE = null;
@@ -86,8 +88,10 @@ export default function ExamBuilder({ password }) {
   const [paperBusy, setPaperBusy] = useState(false);
   const [paperMsg, setPaperMsg] = useState("");
   const [paperNote, setPaperNote] = useState("");
+  const [pdfPending, setPdfPending] = useState(null);
   const [viewer, setViewer] = useState(null);
   const paperInputRef = useRef(null);
+  const pdfDocRef = useRef(null);
   // 基础题 AI 初步提示留痕（sheetId -> { loading, feedback, status, message, error }）
   const [basicFbs, setBasicFbs] = useState({});
 
@@ -397,9 +401,22 @@ export default function ExamBuilder({ password }) {
     }
   };
 
+  const clearPdfPending = () => {
+    if (pdfDocRef.current) {
+      try {
+        pdfDocRef.current.destroy();
+      } catch (_) {}
+      pdfDocRef.current = null;
+    }
+    setPdfPending(null);
+  };
+
+  useEffect(() => () => clearPdfPending(), []);
+
   // 进某所学校时，如果已挂原卷则自动静默加载缩略图
   useEffect(() => {
     if (!selectedSchool || !examId) return;
+    clearPdfPending();
     setPaperMsg("");
     const meta = schoolPapers[selectedSchool];
     setPaperNote(meta?.note || "");
@@ -408,15 +425,17 @@ export default function ExamBuilder({ password }) {
     }
   }, [selectedSchool, examId, schoolPapers]);
 
-  // 按张数自适应压缩单张原卷，确保 4~6 张合计也能稳稳落在 Vercel 3.6M 字符限制以内
+  // 按张数自适应压缩单张原卷，确保 6~8 张合计也能稳稳落在 Vercel 3.6M 字符限制以内
   const compressPaperAdaptive = async (file, totalCount) => {
-    const perBudget = Math.floor(3_100_000 / Math.max(1, totalCount));
+    const perBudget = Math.floor(3_200_000 / Math.max(1, totalCount));
     const ladders =
       totalCount <= 2
         ? [[1800, 0.78], [1600, 0.7], [1400, 0.62]]
         : totalCount <= 4
           ? [[1500, 0.72], [1350, 0.64], [1200, 0.56]]
-          : [[1350, 0.66], [1200, 0.58], [1080, 0.5]];
+          : totalCount <= 6
+            ? [[1350, 0.66], [1200, 0.58], [1080, 0.5]]
+            : [[1280, 0.62], [1160, 0.54], [1040, 0.48], [940, 0.42]];
     let last = null;
     for (let i = 0; i < ladders.length; i++) {
       last = await compressImageFile(file, { maxSide: ladders[i][0], quality: ladders[i][1] });
@@ -425,15 +444,110 @@ export default function ExamBuilder({ password }) {
     return last;
   };
 
-  // 上传/替换某学校原卷照片（统一走 compressImageFile + 自适应体积控制）
-  const handleUploadSchoolPaper = async (evt) => {
-    const files = Array.from(evt.target.files || []).filter(isLikelyImageFile);
-    if (evt.target) evt.target.value = "";
-    if (files.length === 0) return;
-    if (files.length > 6) {
-      setPaperMsg("一次最多选择 6 张原卷照片");
+  const uploadPreparedPaperImages = async (images) => {
+    setPaperMsg("正在上传原卷照片…");
+    const r = await fetch("/api/exams", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "saveSchoolPaper",
+        examId,
+        school: selectedSchool,
+        note: paperNote.trim(),
+        images,
+        password,
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d?.error || "上传失败");
+
+    const key = `${examId}|${selectedSchool}`;
+    const localList = images.map((im) => ({
+      mediaType: im.mediaType,
+      dataUrl: `data:${im.mediaType};base64,${im.data}`,
+    }));
+    PAPER_IMG_CACHE.set(key, localList);
+    setPaperImgs((cur) => ({ ...cur, [key]: localList }));
+    setSchoolPapers((cur) => ({ ...cur, [selectedSchool]: d.paper }));
+    BOARD_CACHE.delete(`${gid}|${examId}`);
+    setPaperMsg(`已保存 ${images.length} 页原卷照片`);
+  };
+
+  const confirmPdfPaperUpload = async (pendingOverride) => {
+    const target = pendingOverride || pdfPending;
+    if (!target || !target.pdfDoc) return;
+    const start = Math.max(1, Math.min(Number(target.start) || 1, target.numPages));
+    const end = Math.max(start, Math.min(Number(target.end) || start, target.numPages));
+    const count = end - start + 1;
+    if (count > PAPER_MAX_PAGES) {
+      setPaperMsg(`单校原卷最多上传 ${PAPER_MAX_PAGES} 页，请缩小页码范围（当前选了 ${count} 页）`);
       return;
     }
+    setPaperBusy(true);
+    setPaperMsg(`正在将 PDF 第 ${start}～${end} 页转为高清图片…`);
+    try {
+      const images = await renderPdfPagesToJpegs(target.pdfDoc, start, end, {
+        maxTotalChars: 3_200_000,
+        onProgress: (msg) => setPaperMsg(msg),
+      });
+      await uploadPreparedPaperImages(images);
+      clearPdfPending();
+    } catch (e) {
+      setPaperMsg("上传失败：" + (e.message || "PDF 转换异常"));
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  // 上传/替换某学校原卷（支持图片多选或单个 PDF 自动转正文高清图）
+  const handleUploadSchoolPaper = async (evt) => {
+    const picked = Array.from(evt.target.files || []);
+    if (evt.target) evt.target.value = "";
+    if (picked.length === 0) return;
+
+    const pdfFile = picked.find(isPdfFile);
+    if (pdfFile) {
+      clearPdfPending();
+      setPaperBusy(true);
+      setPaperMsg("正在读取 PDF 页数并识别正文范围…");
+      try {
+        const info = await inspectPdfFile(pdfFile, PAPER_MAX_PAGES);
+        pdfDocRef.current = info.pdfDoc;
+        const pending = {
+          pdfDoc: info.pdfDoc,
+          fileName: info.fileName,
+          numPages: info.numPages,
+          bodyEnd: info.bodyEnd,
+          hasAnswerSection: info.hasAnswerSection,
+          start: info.suggestedStart,
+          end: info.suggestedEnd,
+        };
+        if (info.numPages <= PAPER_MAX_PAGES && !info.hasAnswerSection) {
+          setPdfPending(pending);
+          await confirmPdfPaperUpload(pending);
+        } else {
+          setPdfPending(pending);
+          setPaperMsg("");
+          setPaperBusy(false);
+        }
+      } catch (e) {
+        clearPdfPending();
+        setPaperMsg("读取 PDF 失败：" + (e.message || "请确认文件未加密损坏"));
+        setPaperBusy(false);
+      }
+      return;
+    }
+
+    const files = picked.filter(isLikelyImageFile);
+    if (files.length === 0) {
+      setPaperMsg("请选择图片（JPG/PNG）或 PDF 文件");
+      return;
+    }
+    if (files.length > PAPER_MAX_PAGES) {
+      setPaperMsg(`一次最多选择 ${PAPER_MAX_PAGES} 张原卷照片`);
+      return;
+    }
+    clearPdfPending();
     setPaperBusy(true);
     setPaperMsg(`正在压缩 ${files.length} 张原卷照片…`);
     try {
@@ -445,35 +559,10 @@ export default function ExamBuilder({ password }) {
       }
       const oriented = await autoOrientImageItems(rawItems, {
         onProgress: (msg) => setPaperMsg(msg),
-        quality: files.length <= 2 ? 0.76 : 0.66,
+        quality: files.length <= 2 ? 0.76 : 0.64,
       });
       const images = oriented.map((im) => ({ data: im.data, mediaType: im.mediaType || "image/jpeg" }));
-      setPaperMsg("正在上传原卷照片…");
-      const r = await fetch("/api/exams", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "saveSchoolPaper",
-          examId,
-          school: selectedSchool,
-          note: paperNote.trim(),
-          images,
-          password,
-        }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) throw new Error(d?.error || "上传失败");
-
-      const key = `${examId}|${selectedSchool}`;
-      const localList = images.map((im) => ({
-        mediaType: im.mediaType,
-        dataUrl: `data:${im.mediaType};base64,${im.data}`,
-      }));
-      PAPER_IMG_CACHE.set(key, localList);
-      setPaperImgs((cur) => ({ ...cur, [key]: localList }));
-      setSchoolPapers((cur) => ({ ...cur, [selectedSchool]: d.paper }));
-      BOARD_CACHE.delete(`${gid}|${examId}`);
-      setPaperMsg(`已保存 ${images.length} 页原卷照片`);
+      await uploadPreparedPaperImages(images);
     } catch (e) {
       setPaperMsg("上传失败：" + (e.message || "网络异常"));
     } finally {
@@ -792,7 +881,7 @@ export default function ExamBuilder({ password }) {
                   )}
                 </div>
                 <div style={{ fontSize: 11.5, color: C.dim, marginTop: 2 }}>
-                  传一份该校空白或批改原卷，看同校学生答题卡时可随时点开对照。
+                  支持上传图片或 PDF（最多 {PAPER_MAX_PAGES} 页；带答案的 PDF 可按页码只转正文），看同校学生答题卡时随时对照。
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6 }}>
@@ -801,7 +890,7 @@ export default function ExamBuilder({ password }) {
                   disabled={paperBusy}
                   style={{ background: C.accent, border: "none", color: "#3a2a10", borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600, cursor: paperBusy ? "default" : "pointer", fontFamily: "inherit" }}
                 >
-                  {paperBusy ? "处理中…" : curPaperMeta?.count ? "🔄 替换原卷" : "📷 上传原卷"}
+                  {paperBusy ? "处理中…" : curPaperMeta?.count ? "🔄 替换原卷" : "📄 上传原卷（图/PDF）"}
                 </button>
                 {curPaperMeta?.count > 0 && (
                   <button
@@ -816,12 +905,63 @@ export default function ExamBuilder({ password }) {
               <input
                 ref={paperInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf,.pdf"
                 multiple
                 style={{ display: "none" }}
                 onChange={handleUploadSchoolPaper}
               />
             </div>
+
+            {pdfPending && (
+              <div style={{ marginTop: 10, padding: "10px 12px", background: C.cream, border: "1px solid " + C.accent + "88", borderRadius: 10, fontSize: 12.5, color: C.dark }}>
+                <div style={{ lineHeight: 1.6 }}>
+                  已读取「{pdfPending.fileName}」（共 <b>{pdfPending.numPages}</b> 页）
+                  {pdfPending.hasAnswerSection
+                    ? `，已自动识别试卷正文为第 1～${pdfPending.bodyEnd} 页（跳过末尾参考答案）`
+                    : `，单校原卷最多上传 ${PAPER_MAX_PAGES} 页，请确认要转换的页码范围`}
+                  ：
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                  <span style={{ fontSize: 12, color: C.muted }}>第</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={pdfPending.numPages}
+                    value={pdfPending.start}
+                    disabled={paperBusy}
+                    onChange={(e) => setPdfPending((p) => (p ? { ...p, start: e.target.value } : p))}
+                    style={{ width: 54, padding: "4px 6px", fontSize: 12.5, textAlign: "center", border: "1px solid " + C.border, borderRadius: 6, background: "#fff", color: C.dark }}
+                  />
+                  <span style={{ fontSize: 12, color: C.muted }}>至</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={pdfPending.numPages}
+                    value={pdfPending.end}
+                    disabled={paperBusy}
+                    onChange={(e) => setPdfPending((p) => (p ? { ...p, end: e.target.value } : p))}
+                    style={{ width: 54, padding: "4px 6px", fontSize: 12.5, textAlign: "center", border: "1px solid " + C.border, borderRadius: 6, background: "#fff", color: C.dark }}
+                  />
+                  <span style={{ fontSize: 12, color: C.muted }}>
+                    页（共 {Math.max(0, (Number(pdfPending.end) || 0) - (Number(pdfPending.start) || 0) + 1)} 页）
+                  </span>
+                  <button
+                    onClick={() => confirmPdfPaperUpload()}
+                    disabled={paperBusy}
+                    style={{ background: C.dark, color: C.cream, border: "none", borderRadius: 7, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: paperBusy ? "default" : "pointer", fontFamily: "inherit" }}
+                  >
+                    {paperBusy ? "转换中…" : "确认转图并上传"}
+                  </button>
+                  <button
+                    onClick={clearPdfPending}
+                    disabled={paperBusy}
+                    style={{ background: "transparent", border: "1px solid " + C.line, color: C.muted, borderRadius: 7, padding: "5px 10px", fontSize: 12, cursor: paperBusy ? "default" : "pointer", fontFamily: "inherit" }}
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
 
             {paperMsg && (
               <div style={{ marginTop: 8, fontSize: 12, color: paperMsg.includes("失败") ? C.danger : C.good }}>

@@ -140,9 +140,9 @@ async function runBasicFeedback(sheet) {
     return { status: "error", school, message: "读取答题卡图片失败，请稍后重试。" };
   }
 
-  // 收集同校原卷图片（最多取 6 页，覆盖完整原卷）
+  // 收集同校原卷图片（最多取 8 页，覆盖完整原卷）
   const paperImgs = [];
-  const takePaperCount = Math.min(Number(paperMeta.count || 0), 6);
+  const takePaperCount = Math.min(Number(paperMeta.count || 0), 8);
   for (let i = 0; i < takePaperCount; i++) {
     const parts = await redisCmd(["LRANGE", K.examSchoolPaperImg(sheet.examId, school, i), "0", "-1"]);
     const data = (parts || []).join("");

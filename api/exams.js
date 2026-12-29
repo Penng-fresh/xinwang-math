@@ -20,7 +20,7 @@ const STATUSES = ["draft", "open", "closed"];
 // 但能挡住"误把整页题目当结构提交"这种离谱输入。
 const MAX_SECTIONS = 40;
 const PAPER_CHUNK = 600_000;
-const PAPER_MAX_PAGES = 6;
+const PAPER_MAX_PAGES = 8;
 const PAPER_MAX_CHARS_EACH = 1_200_000;
 const PAPER_MAX_CHARS_TOTAL = 3_600_000;
 
