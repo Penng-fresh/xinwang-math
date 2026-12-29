@@ -17,137 +17,101 @@ import { K, getJSON, setJSON, redisCmd } from "../lib/store.js";
 import { runAnalysis } from "../lib/analyze.js";
 import { visionJSON } from "../lib/ai.js";
 
-const PAPER_DIGEST_VERSION = 2;
+const PIPELINE_VERSION = 3;
 
-const PAPER_DIGEST_PROMPT = `你是资深初中数学教研员。请仔细阅读这套【学校考试原卷】图片（忽略原卷上可能残留的任何学生手写字迹，只看印刷体），整理出精确的试卷结构与「填空题 + 解答题」的标准答案参考表，供后续批改学生答题卡使用。
+// 第一段：只看学生答题卡（高清模式），不解数学题、不看原卷，专注精准抄录得分印章与学生手写答案
+const SHEET_EXTRACT_PROMPT = `你是极其严谨的初中数学答题卡视觉抄录员。现在只给你【学生答题卡照片】（不给原卷，不需要你解题或判对错），请你 100% 忠实抄录卡面上的红笔得分印章和学生黑笔原答。
 
 硬性要求：
-1. 【精确读清印刷符号】：原卷上的绝对值竖线 |...|、负号、根号、分式、指数、括号、不等号与坐标必须 100% 忠实抄录，绝不能把 |√3 - 2| 看成 (√3 - 2)。
-2. 【无需解选择题】：选择题只需统计总题数、题号范围与满分（如 10 题、共 30 分），不必逐题解选择题，把全部推理精力留给填空题和解答题。
-3. 【精准标注压轴题】：填空题最后一空若明显属于动点/几何综合最值压轴题，标 isChallenge: true；解答题最后 1~2 道综合压轴大题（动点、动角、新定义探究、函数综合压轴等）标 isChallenge: true。
-4. 【独立严谨验算】：对每一道非压轴的填空题、以及每一道非压轴解答题的每一个小问，独立计算并复核最终标准答案（分式化到最简、根式化到最简、双解写全、方程组写全 x 和 y），并给出 1 句核心中间结果 keySteps。若某道题因原卷缺图确实算不出，answer 写 "需看原图"。
-5. 【严格遵守年级课标术语】：不乱用超纲名词（如初一带分母方程叫「含分母的一元一次方程」，不是「分式方程」）。
-
-只返回严格 JSON（不要 Markdown 代码块和其他文字）：
-{
-  "totalScore": 120,
-  "sections": {
-    "choice": { "fullScore": 30, "count": 10, "range": "1-10" },
-    "blank": { "fullScore": 18, "count": 6, "range": "11-16" },
-    "freeResponse": { "fullScore": 72, "range": "17-25" }
-  },
-  "questions": [
-    {
-      "no": "第11题",
-      "section": "blank",
-      "fullScore": 3,
-      "isChallenge": false,
-      "stem": "精确印刷题干",
-      "answer": "标准最终答案",
-      "subAnswers": []
-    },
-    {
-      "no": "第17题",
-      "section": "freeResponse",
-      "fullScore": 8,
-      "isChallenge": false,
-      "stem": "整题简述",
-      "answer": "整题答案汇总",
-      "subAnswers": [
-        { "sub": "第(1)问", "stem": "精确印刷算式或题干", "answer": "标准答案", "keySteps": "关键中间化简步骤" }
-      ]
-    }
-  ]
-}`;
-
-const SHEET_AUDIT_PROMPT = `你是严谨的初中数学阅卷核查员。现在给你【学生答题卡照片】和一份已经从清晰原卷整理好的【原卷结构与标准答案表】。
-
-你的任务是做一次客观、逐栏、零幻觉的读卡核查（还不是最终家长话术），必须严格遵守以下规则：
 1. 【严格区分黑笔原答与红笔阅卷痕迹】：
-   - 黑笔字迹才是学生考场原始作答；红笔的得分印章、打叉（×）、半勾、圈错、扣分数字是学校阅卷痕迹；
-   - 如果答题卡上出现大段红笔解题过程，那是讲评后的订正，切勿当成考场写对了。
-2. 【第一步：逐栏抄录得分总账（scoreLedger）】：
-   - choiceStamps：把选择题区域能看到的**每一个**红色得分印章数字按顺序全部列成数组（例如网阅常分三栏印「12分」「12分」「6分」，必须填 [12, 12, 6]，绝对不要把最后一栏的 6 错当成扣 6 分！若无得分印章则填 []）；
-   - blankEarned：填空题大区右侧的红色总得分数字（如 13）；若卷面没有整区总分印章则填 null；
-   - blankHasPerItemMarks：布尔值，填空每空旁边是否单独画了老师红笔勾/叉；
-   - freeResponseScores：列出能看到的每道解答题题号、实得分（earned）与明显红笔批改痕迹（redMarks，如 "红印4分"、"红叉"、"满分8分"）。
-3. 【第二步：填空题核对（blankChecks）】：
-   - 若填空区拿了满分（blankEarned 等于原卷填空满分），blankChecks 直接返回空数组 []；
-   - **只要明确看到 blankEarned < 填空满分，或某空旁有明确红叉/扣分**：逐一查看原卷表里所有 isChallenge=false 的基础填空题，仔细放大辨认学生在答题卡对应横线上写的黑笔内容（studentWritten），如实标注 legibility（"clear" 或 "unclear"），并与【原卷标准答案表】逐一比对，标注 matchesAnswer（"yes" / "no" / "unclear"）。看不清绝不硬猜，直接标 "unclear"。
-4. 【第三步：基础解答题逐小问核对（freeResponseChecks）】：
-   - 只核对【原卷表里 isChallenge=false 且答题卡上明确看到扣分/打叉/实得分低于满分】的基础解答题！拿满分的题严禁写入；
-   - **多小问大题必须把每一小问都拆开核对**（例如第 17 题实得 4 分/满分 8 分，哪怕「4分」红印盖在第(2)问旁边，也必须把第(1)问和第(2)问两问的黑笔最终结果和过程都逐行抄录，分别与【原卷标准答案表】比对！）：
-     * 如果某一问学生黑笔最终结果与标准答案一致且过程正确，matchesAnswer 必须填 "yes"；
-     * 只把确实算错、漏步、或结果不等于标准答案的那一问标 matchesAnswer: "no"，并准确写出学生哪一步写错了（必须忠实于黑笔字迹和原卷题干，切勿被压在题干上的红色得分印章迷惑）。
+   - 黑笔字迹才是学生考场原始作答；红笔得分印章、打叉（×）、半勾、圈错、扣分数字是阅卷痕迹；
+   - 若卡面有大段红笔补写过程，那是讲评订正，严禁当成学生考场黑笔作答抄录。
+2. 【逐栏抄录得分总账（scoreLedger）】：
+   - choiceHeaderFull：选择题大标题上印的满分数字（如「共10小题，每小题3分，共30分」填 30，看不清填 null）；
+   - choiceStamps：把选择题区域看到的**每一个**红色得分印章数字全部按顺序放进数组（如三栏分别印「12分」「12分」「6分」，必须填 [12, 12, 6]，绝不要只写最后一个 6！无印章填 []）；
+   - blankHeaderFull：填空题大标题上印的满分数字（如 18，看不清填 null）；
+   - blankEarned：填空题大区右侧的红色总得分数字（如 13，无整区印章填 null）；
+   - freeHeaderFull：解答题大标题上印的满分数字（如 72，看不清填 null）；
+   - detectedTotal：卷头能看到的红色总分数字（如 103，看不到填 null）。
+3. 【抄录填空题黑笔作答（blankItems）】：
+   - 只要填空区实得分低于满分、或某空旁有红叉/扣分、或不确定是否满分，就把每道填空题（按题号如「第11题」）的学生黑笔最终答案逐空精准抄录；
+   - 特别盯紧负号（-）、分式（-2/3）、根号（4√5）、正负号（±2）、方程组大括号（x=1, y=-3）；
+   - 每空标清 legibility（"clear" 或 "unclear"）和 redMark（该空旁若有单独红勾/红叉/扣分则写明，无则写 ""）。看不清绝不乱猜，直接标 "unclear"。
+4. 【抄录解答题得分与关键手写过程（freeResponseItems）】：
+   - 列出能看到的每一道解答题（如「第17题」到最后一题）：
+     * no：题号；
+     * earned：红笔得分数字（无则 null）；
+     * redMarks：看到的红笔痕迹（如 "红印4分"、"红叉"、"半勾"、"-2"）；
+     * subAnswers：对于最后 1～2 道综合压轴大题可以只记分数、不必抄长过程；但对于前面所有基础/中档解答题（特别是带多个小问如 (1)(2) 的计算/解方程/作图/应用题，以及任何有红叉、扣分、空白或得分偏低的题），**必须把每一小问拆开**，忠实抄录学生黑笔的关键化简步骤（steps）和最终结果（finalAnswer），并标清 legibility（"clear" 或 "unclear"）。
 
 只返回严格 JSON（不要 Markdown 代码块和其他文字）：
 {
   "scoreLedger": {
     "detectedTotal": 103,
+    "choiceHeaderFull": 30,
     "choiceStamps": [12, 12, 6],
+    "blankHeaderFull": 18,
     "blankEarned": 13,
-    "blankHasPerItemMarks": false,
-    "freeResponseScores": [
-      { "no": "第17题", "earned": 4, "fullScore": 8, "redMarks": "大红印4分" }
-    ]
+    "freeHeaderFull": 72
   },
-  "blankChecks": [
-    {
-      "no": "第14题",
-      "studentWritten": "-2/3",
-      "standardAnswer": "-2",
-      "legibility": "clear",
-      "matchesAnswer": "no",
-      "note": "手写清晰为-2/3，与标准答案-2不符"
-    }
+  "blankItems": [
+    { "no": "第11题", "studentWritten": "±2", "legibility": "clear", "redMark": "" }
   ],
-  "freeResponseChecks": [
+  "freeResponseItems": [
     {
       "no": "第17题",
-      "sub": "第(1)问",
       "earned": 4,
-      "fullScore": 8,
-      "redMarkEvidence": "第17题满分8分实得4分",
-      "studentSteps": "原式 = 2 - 1/3 + 1 = 8/3",
-      "studentFinalAnswer": "8/3",
-      "standardAnswer": "11√2/6 + 1",
-      "legibility": "clear",
-      "matchesAnswer": "no",
-      "mistakeDetail": "计算√24÷√3和√(1/6)÷√3时把根号弄丢了，写成2和1/3"
+      "redMarks": "红印4分",
+      "subAnswers": [
+        { "sub": "第(1)问", "steps": "原式 = 2 - 1/3 + 1 = 8/3", "finalAnswer": "8/3", "legibility": "clear" },
+        { "sub": "第(2)问", "steps": "原式 = 12 + 1 - 4√3 - 4 + 2 - √3 = 11 - 5√3", "finalAnswer": "11 - 5√3", "legibility": "clear" }
+      ]
     }
   ]
 }`;
 
-const VERIFY_AND_FORMAT_PROMPT = `你是彭老师的资深数学质检复核员，负责对着【学生答题卡照片】和【原卷标准答案表】，把初审找出的候选错题逐条复核，剔除一切可能的误判，最后生成面向家长的「基础题初步提示」。
+// 第二段：只看干净原卷 + 第一段精准抄录结果，只解真正扣分/待核对的基础题并严格交叉验证
+const TARGETED_GRADE_PROMPT = `你是初中数学彭老师的资深阅卷复核助教。现在给你：
+1. 上方附带的【干净学校原卷照片】（只看印刷体，彻底忽略原卷上可能残留的任何别人手写字迹）；
+2. 下方文本中的【程序已核实得分总账 verifiedLedger】与【学生答题卡高清抄录数据】（已由前序高清读卡器提取，不含压字印章干扰）。
 
-复核铁律（宁漏勿错，绝不冤枉做对的题）：
-1. 【必须亲眼复核每一条候选错题】：
-   - 对着答题卡图片逐条检查初审候选列表：学生黑笔真的写了那个错答吗？对照【原卷标准答案表】真的算错了吗？有没有把红笔印章盖在旁边但实际做对的小问误当成错题？
-   - 只要发现某条其实做对了、或者答题卡字迹模糊/被遮挡让你没有 100% 把握，一律标 confidence: "medium" 或直接删掉，严禁硬判。
-2. 【严格服从程序已核实好的得分总账（verifiedLedger）】：
-   - 如果 verifiedLedger 显示 choiceLost === 0（选择题满分），summary 严禁提任何选择题扣分；如果 choiceLost > 0，仅在 summary 里温和提醒一句「选择题共扣 X 分，建议对照学校答案自查」，严禁根据网阅红绿框猜具体错哪道选择题；
-   - 如果 verifiedLedger 显示 blankLost > 0（填空区有扣分）：
-     * 经过你亲眼复核、100% 确凿写错的基础填空题（非压轴），写入 confirmedIssues，category 选最贴切的一类，issue 里**只客观说清孩子填的答案、正确结果和考查考点（或明显漏负号/漏解）**，严禁凭空编造孩子草稿纸上的中间计算过程；
-     * 若填空区手写字迹实在太小看不清具体错哪空，则不写入 confirmedIssues，而在 summary 里明确提醒「填空题共扣 X 分（满分 Y 实得 Z 分），建议对照原卷核对错空」。
-3. 【跳过压轴题，严禁写废话型拿不准】：
-   - 压轴填空和最后 1~2 道压轴大题一律不点评、不写入 confirmedIssues；
-   - uncertainItems 默认必须为空数组 []，只有在明显还有大块基础分未定位且确实因拍照糊/反光/裁切看不清时才写 1~2 条具体补拍建议。
-4. 【面向家长说大白话，严守年级课标术语】：
+请严格按以下五条铁律完成「基础题靶向核对 + 家长初步提示」：
+1. 【严格服从 verifiedLedger，严禁推翻已核实总账】：
+   - 选择题区：如果 choiceLost === 0，严禁提任何选择题扣分；如果 choiceLost > 0，仅在 summary 里顺嘴提醒「选择题共扣 X 分，建议对照学校答案自查」，严禁根据机读框猜具体哪道选择题错；
+   - 填空题区：如果 blankLost === 0，严禁质疑任何填空题！只有当 blankLost > 0（或某空有明确红叉）时，才逐一从原卷读取所有**非压轴基础填空题**（填空最后一空若属动点/几何综合最值压轴题则跳过），独立精准算出标准答案，再与学生抄录的 legibility="clear" 结果逐一比对，并结合 blankLost 总扣分交叉验证！
+     * 确凿不符的基础填空写入 confirmedIssues（issue 只客观写明学生填的答案、正确结果和考查考点或漏负号/漏解，**严禁凭空编造学生草稿纸上的中间算错过程**）；
+     * 若因字迹 unclear 无法确定具体错哪空，不写入 confirmedIssues，改为在 summary 里明确写清「填空题共扣 X 分（满分 Y 分实得 Z 分），建议对照原卷核对错空」。
+2. 【精准定位扣分的基础解答题，绝不冤枉做对的小问】：
+   - 跳过最后 1～2 道综合压轴大题（如动点、动角、新定义、二次/一次函数综合压轴），把它们扣掉的分算进总扣分账即可，绝不点评；
+   - 针对前面基础/中档解答题中【有明确红叉/扣分，或得分明显低于该题常规满分、导致解答区总分未拿满】的题目（例如含 (1)(2) 两小问的计算题实得 4 分）：
+     * **必须先从上方干净原卷精确读取每一小问的印刷公式**（盯紧绝对值 |...|、根号、负号、指数、括号，绝不看错符号），独立算出每一小问的标准答案 standardAnswer；
+     * 再将每一小问的学生抄录 finalAnswer 与 standardAnswer 严格比对：做对的小问（两者相等且步骤合理）严禁冤枉，只把真正算错的那一问写入 confirmedIssues！
+   - 任何学生抄录结果与你算出的 standardAnswer 完全一致、或学生步骤和结果都正确的小题，绝对禁止写入 confirmedIssues。
+3. 【必须输出可机审的字段】：
+   - 每条 confirmedIssues 必须同时填写 studentWritten（学生实际写的结果）、standardAnswer（你从原卷独立算出的标准答案）、isChallenge（必须为 false）、evidence（明确扣分与比对证据）、confidence（"high" 或 "medium"，有任何拿不准一律填 "medium"）。
+4. 【严禁写废话型「拿不准」】：
+   - uncertainItems 默认必须为空数组 []，只有在明显还有未定位的大块基础扣分且答题卡对应题号确为 unclear 看不清时才写 1～2 条具体补拍提示。
+5. 【面向家长说人话，严守年级课标术语】：
+   - 严禁乱用超纲名词（如初一带分母方程叫「含分母的一元一次方程」，不是「分式方程」）；
    - category 四选一：「概念没吃透」「熟练度不够」「审题计算大意」「答题规范/跳步」；
-   - summary 用 45~90 字客观定性（基础底子如何、丢分集中在哪一块、平时盯什么），不制造焦虑、不吹捧、不乱估总分；
-   - 每条 confirmedIssues 的 issue 用大白话（25~60 字），tip 给出家长在家能看懂的一句具体提醒（15~45 字）。
+   - summary 用 45～95 字客观定性（基础底子如何、丢分集中在哪一块、平时重点盯哪），不制造焦虑、不吹捧、不乱估总分；
+   - issue 用家长听得懂的大白话（25～60 字），tip 给一句家长在家能看懂的提醒（15～45 字）。
 
 只返回严格 JSON（不要 Markdown 代码块和其他文字）：
 {
-  "summary": "45~90字总体判断",
+  "summary": "45~95字总体判断",
   "confirmedIssues": [
     {
       "question": "题号，如：第14题 / 第17题第(1)问",
+      "section": "blank 或 freeResponse",
+      "isChallenge": false,
       "category": "概念没吃透 或 熟练度不够 或 审题计算大意 或 答题规范/跳步",
-      "evidence": "扣分与核对依据，如：填空区满分18分实得13分，第14题手写-2/3（正解-2）",
+      "studentWritten": "学生写的最终结果",
+      "standardAnswer": "原卷标准答案",
+      "evidence": "扣分与核对依据，如：填空区满分18分实得13分，第14题填-2/3（正解-2）",
       "confidence": "high 或 medium",
       "issue": "家长听得懂的大白话错因说明（25~60字）",
-      "tip": "家长能看懂的一句提醒（15~45字）"
+      "tip": "家长能看懂的一句具体提醒（15~45字）"
     }
   ],
   "uncertainItems": [],
@@ -278,161 +242,39 @@ function normMathAnswer(s) {
     .toLowerCase();
 }
 
-function formatDigestForPrompt(digest) {
-  const sec = digest?.sections || {};
-  const lines = [];
-  lines.push(
-    `全卷满分：${digest?.totalScore || "未知"} 分；` +
-      `选择题：${sec.choice?.range || ""}（共 ${sec.choice?.count || "?"} 题，满分 ${sec.choice?.fullScore || "?"} 分）；` +
-      `填空题：${sec.blank?.range || ""}（共 ${sec.blank?.count || "?"} 题，满分 ${sec.blank?.fullScore || "?"} 分）；` +
-      `解答题：${sec.freeResponse?.range || ""}（满分 ${sec.freeResponse?.fullScore || "?"} 分）。`
-  );
-  lines.push("");
-  for (const q of digest?.questions || []) {
-    const tag = q.isChallenge ? "【压轴-跳过不点评】" : q.section === "blank" ? "【基础填空】" : "【基础解答】";
-    const full = q.fullScore ? `（满分${q.fullScore}分）` : "";
-    lines.push(`${q.no}${full} ${tag}`);
-    if (q.stem) lines.push(`  题干：${String(q.stem).slice(0, 320)}`);
-    if (!q.isChallenge) {
-      if (Array.isArray(q.subAnswers) && q.subAnswers.length > 0) {
-        for (const sub of q.subAnswers) {
-          lines.push(
-            `  - ${sub.sub}：题干=${sub.stem || ""} ｜ 标准答案=${sub.answer || ""}` +
-              (sub.keySteps ? ` ｜ 关键步骤=${sub.keySteps}` : "")
-          );
-        }
-      } else {
-        lines.push(`  标准答案：${q.answer || ""}`);
-      }
-    }
-  }
-  return lines.join("\n");
+function toFiniteNum(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
-// 阶段 0：按「考试+学校」一次性预解析干净原卷，结果缓存在 Redis（原卷更新时自动重建）
-async function ensurePaperDigest(examId, school, grade, examName, paperImgs, paperMeta) {
-  const cacheKey = K.examSchoolPaperDigest(examId, school);
-  const paperStamp = Number(paperMeta?.updatedAt || 0);
-  try {
-    const cached = await getJSON(cacheKey);
-    if (
-      cached &&
-      cached.version === PAPER_DIGEST_VERSION &&
-      Number(cached.paperUpdatedAt || 0) === paperStamp &&
-      Array.isArray(cached.questions) &&
-      cached.questions.length > 0
-    ) {
-      return cached;
-    }
-  } catch (_) {}
-
-  const paperNoteHint = paperMeta?.note ? `彭老师补充说明：${paperMeta.note}。` : "";
-  const userText = `这 ${paperImgs.length} 张图片是「${school}」${grade || ""}「${examName || "考试"}」的原卷。${paperNoteHint}请按规则提取试卷结构，并独立精准计算所有非压轴填空题与非压轴解答题（逐小问）的标准答案，返回 JSON。`;
-  const { json } = await visionJSON({
-    system: PAPER_DIGEST_PROMPT,
-    user: userText,
-    images: paperImgs,
-    imageDetail: "high",
-    maxTokens: 16384,
-    attempts: 2,
-    budgetMs: 75000,
-  });
-
-  const digest = {
-    version: PAPER_DIGEST_VERSION,
-    paperUpdatedAt: paperStamp,
-    totalScore: Number(json?.totalScore) || 0,
-    sections: {
-      choice: {
-        fullScore: Number(json?.sections?.choice?.fullScore) || 0,
-        count: Number(json?.sections?.choice?.count) || 0,
-        range: String(json?.sections?.choice?.range || ""),
-      },
-      blank: {
-        fullScore: Number(json?.sections?.blank?.fullScore) || 0,
-        count: Number(json?.sections?.blank?.count) || 0,
-        range: String(json?.sections?.blank?.range || ""),
-      },
-      freeResponse: {
-        fullScore: Number(json?.sections?.freeResponse?.fullScore) || 0,
-        range: String(json?.sections?.freeResponse?.range || ""),
-      },
-    },
-    questions: Array.isArray(json?.questions) ? json.questions.slice(0, 40) : [],
-    updatedAt: Date.now(),
-  };
-
-  if (digest.questions.length > 0) {
-    try {
-      await setJSON(cacheKey, digest);
-    } catch (_) {}
-  }
-  return digest;
-}
-
-// 确定性 JS 算账校验，避免模型把分栏印章误当成扣分，并过滤掉实际做对或压轴的候选项
-function computeVerifiedLedger(digest, audit, knownScore) {
-  const sec = digest?.sections || {};
-  const rawLedger = audit?.scoreLedger || {};
-
-  const choiceFull = Number(sec.choice?.fullScore) || 0;
-  const choiceStamps = Array.isArray(rawLedger.choiceStamps)
-    ? rawLedger.choiceStamps.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n >= 0 && n <= 100)
+// 确定性 JS 算账校验（彻底杜绝模型把分栏印章 12+12+6 里的 6 误当成扣 6 分）
+function buildSheetLedger(extracted, knownScore) {
+  const sl = extracted?.scoreLedger || {};
+  const choiceFull = toFiniteNum(sl.choiceHeaderFull);
+  const choiceStamps = Array.isArray(sl.choiceStamps)
+    ? sl.choiceStamps.map(toFiniteNum).filter((n) => n !== null && n >= 0 && n <= 100)
     : [];
-  const choiceSum = choiceStamps.reduce((a, b) => a + b, 0);
-  const choiceValid = choiceFull > 0 && choiceStamps.length > 0 && choiceSum <= choiceFull;
+  const choiceSum = choiceStamps.length > 0 ? choiceStamps.reduce((a, b) => a + b, 0) : null;
+  const choiceValid = choiceFull !== null && choiceFull > 0 && choiceSum !== null && choiceSum <= choiceFull;
   const choiceEarned = choiceValid ? choiceSum : null;
   const choiceLost = choiceValid ? Math.max(0, choiceFull - choiceEarned) : null;
 
-  const blankFull = Number(sec.blank?.fullScore) || 0;
-  const rawBlank = rawLedger.blankEarned;
-  const blankNum = rawBlank !== null && rawBlank !== undefined && rawBlank !== "" ? Number(rawBlank) : NaN;
-  const blankValid = blankFull > 0 && Number.isFinite(blankNum) && blankNum >= 0 && blankNum <= blankFull;
-  const blankEarned = blankValid ? blankNum : null;
+  const blankFull = toFiniteNum(sl.blankHeaderFull);
+  const rawBlank = toFiniteNum(sl.blankEarned);
+  const blankValid = blankFull !== null && blankFull > 0 && rawBlank !== null && rawBlank >= 0 && rawBlank <= blankFull;
+  const blankEarned = blankValid ? rawBlank : null;
   const blankLost = blankValid ? Math.max(0, blankFull - blankEarned) : null;
 
-  const challengeSet = new Set(
-    (digest?.questions || []).filter((q) => q && q.isChallenge).map((q) => String(q.no || "").replace(/\s+/g, ""))
-  );
-  const isChallengeNo = (no) => {
-    const clean = String(no || "").replace(/\s+/g, "");
-    for (const c of challengeSet) {
-      if (c && (clean === c || clean.startsWith(c))) return true;
-    }
-    return false;
-  };
-
-  // 过滤填空题候选错题：满分必空、压轴必跳过、明确与标准答案相等必剔除
-  const blankCandidates = [];
-  if (blankLost === null || blankLost > 0) {
-    for (const b of Array.isArray(audit?.blankChecks) ? audit.blankChecks : []) {
-      if (!b || !b.no || isChallengeNo(b.no)) continue;
-      if (String(b.legibility || "").toLowerCase() !== "clear") continue;
-      if (String(b.matchesAnswer || "").toLowerCase() !== "no") continue;
-      const wNorm = normMathAnswer(b.studentWritten);
-      const aNorm = normMathAnswer(b.standardAnswer);
-      if (wNorm && aNorm && wNorm === aNorm) continue;
-      blankCandidates.push(b);
-    }
-  }
-
-  // 过滤解答题候选错题：压轴必跳过、明确拿满分必跳过、最终答案与标准答案一致必剔除
-  const freeCandidates = [];
-  for (const f of Array.isArray(audit?.freeResponseChecks) ? audit.freeResponseChecks : []) {
-    if (!f || !f.no || isChallengeNo(f.no)) continue;
-    if (String(f.matchesAnswer || "").toLowerCase() !== "no") continue;
-    const earned = f.earned !== null && f.earned !== undefined && f.earned !== "" ? Number(f.earned) : NaN;
-    const full = f.fullScore !== null && f.fullScore !== undefined && f.fullScore !== "" ? Number(f.fullScore) : NaN;
-    if (Number.isFinite(earned) && Number.isFinite(full) && full > 0 && earned >= full) continue;
-    const wNorm = normMathAnswer(f.studentFinalAnswer);
-    const aNorm = normMathAnswer(f.standardAnswer);
-    if (wNorm && aNorm && wNorm === aNorm) continue;
-    freeCandidates.push(f);
-  }
+  const freeFull = toFiniteNum(sl.freeHeaderFull);
+  const freeItems = Array.isArray(extracted?.freeResponseItems) ? extracted.freeResponseItems : [];
+  const freeScores = freeItems.map((it) => toFiniteNum(it?.earned)).filter((n) => n !== null && n >= 0);
+  const freeEarnedSum = freeScores.length >= 3 ? freeScores.reduce((a, b) => a + b, 0) : null;
+  const freeValid = freeFull !== null && freeFull > 0 && freeEarnedSum !== null && freeEarnedSum <= freeFull;
+  const freeLost = freeValid ? Math.max(0, freeFull - freeEarnedSum) : null;
 
   return {
-    knownScore: knownScore !== null && Number.isFinite(knownScore) ? knownScore : null,
-    totalScore: Number(digest?.totalScore) || 0,
+    knownScore: knownScore !== null && Number.isFinite(knownScore) ? knownScore : toFiniteNum(sl.detectedTotal),
     choiceFull,
     choiceStamps,
     choiceEarned,
@@ -440,92 +282,66 @@ function computeVerifiedLedger(digest, audit, knownScore) {
     blankFull,
     blankEarned,
     blankLost,
-    blankHasPerItemMarks: !!rawLedger.blankHasPerItemMarks,
-    blankCandidates,
-    freeCandidates,
+    freeFull,
+    freeEarnedSum: freeValid ? freeEarnedSum : null,
+    freeLost,
   };
 }
 
   const paperNoteHint = paperMeta.note ? `彭老师对该校原卷的补充说明：${paperMeta.note}。` : "";
 
-  // 阶段 0：读取或构建同校原卷结构与标准答案缓存（同校只需解析一次）
-  const digest = await ensurePaperDigest(
-    sheet.examId,
-    school,
-    sheet.grade || "",
-    sheet.examName || "考试",
-    paperImgs,
-    paperMeta
-  );
-  const digestText = formatDigestForPrompt(digest);
-
-  // 阶段 1：只将学生答题卡以高清模式送入视觉模型，对照原卷标准答案表逐栏读分、抄录、找候选错题
-  const scoreHint =
-    knownScore !== null && Number.isFinite(knownScore)
-      ? `该生已知总分为 ${knownScore} 分（全卷满分 ${digest.totalScore || "见原卷"} 分）。`
-      : `若答题卡卷头有总分，请读取填入 detectedTotal。`;
+  // 第一段：只送学生答题卡（高清模式），专注精准抄录得分印章与学生手写结果，彻底免受 6 页原卷分散注意力
   const stage1User =
-    `以下是「${school}」${sheet.grade || ""}「${sheet.examName || "考试"}」的原卷结构与标准答案表：\n\n${digestText}\n\n` +
-    `${paperNoteHint}${scoreHint}\n` +
-    `上面附带的 ${sheetImgs.length} 张图片全部是该学生的答题卡照片。请按规则输出 scoreLedger、blankChecks 和 freeResponseChecks 的严格 JSON。`;
+    `上面附带的 ${sheetImgs.length} 张图片全部是${sheet.grade || ""}学生本次「${sheet.examName || "考试"}」的答题卡照片。` +
+    (knownScore !== null && Number.isFinite(knownScore) ? `已知该生总分为 ${knownScore} 分。` : "") +
+    `请严格按规则抄录 scoreLedger、blankItems 和 freeResponseItems，不要自己解题，返回 JSON。`;
 
-  const { json: auditJson } = await visionJSON({
-    system: SHEET_AUDIT_PROMPT,
+  const { json: sheetData } = await visionJSON({
+    system: SHEET_EXTRACT_PROMPT,
     user: stage1User,
     images: sheetImgs,
     imageDetail: "high",
-    maxTokens: 12288,
+    maxTokens: 8192,
     attempts: 2,
-    budgetMs: 55000,
+    budgetMs: 50000,
   });
 
-  // 确定性 JS 算账 + 硬过滤
-  const ledger = computeVerifiedLedger(digest, auditJson, knownScore);
+  // 中间层：确定性 JS 算账
+  const ledger = buildSheetLedger(sheetData, knownScore);
+  const blankItems = Array.isArray(sheetData?.blankItems) ? sheetData.blankItems.slice(0, 12) : [];
+  const freeItems = Array.isArray(sheetData?.freeResponseItems) ? sheetData.freeResponseItems.slice(0, 16) : [];
 
-  // 阶段 2：独立怀疑式二次视觉复核 + 家长端话术定稿
-  const ledgerSummaryObj = {
-    knownScore: ledger.knownScore,
-    totalScore: ledger.totalScore,
-    choiceFull: ledger.choiceFull,
-    choiceStamps: ledger.choiceStamps,
-    choiceEarned: ledger.choiceEarned,
-    choiceLost: ledger.choiceLost,
-    blankFull: ledger.blankFull,
-    blankEarned: ledger.blankEarned,
-    blankLost: ledger.blankLost,
-  };
+  // 第二段：只送干净原卷 + 第一段精准抄录数据，彻底消除答题卡红印压住题干绝对值竖线的干扰
   const stage2User =
-    `【原卷结构与标准答案表】\n${digestText}\n\n` +
-    `【程序已核实得分总账 verifiedLedger】\n${JSON.stringify(ledgerSummaryObj)}\n\n` +
-    `【初审候选错题（请逐条对照上面的答题卡图片严审，冤枉的或模糊的必须剔除）】\n` +
-    `基础填空候选：${JSON.stringify(ledger.blankCandidates)}\n` +
-    `基础解答候选：${JSON.stringify(ledger.freeCandidates)}\n\n` +
-    `${paperNoteHint}请完成二次复核并输出最终 JSON。`;
+    `上方附带的 ${paperImgs.length} 张图片是「${school}」${sheet.grade || ""}「${sheet.examName || "考试"}」的干净原卷。${paperNoteHint}\n\n` +
+    `【程序已核实得分总账 verifiedLedger】\n${JSON.stringify(ledger)}\n\n` +
+    `【学生答题卡填空区高清抄录】\n${JSON.stringify(blankItems)}\n\n` +
+    `【学生答题卡解答区高清抄录】\n${JSON.stringify(freeItems)}\n\n` +
+    `请只针对存在扣分的基础题从原卷读取精确题干并独立计算标准答案，与学生抄录数据逐项核对，返回严格 JSON。`;
 
   const { json } = await visionJSON({
-    system: VERIFY_AND_FORMAT_PROMPT,
+    system: TARGETED_GRADE_PROMPT,
     user: stage2User,
-    images: sheetImgs,
-    imageDetail: "high",
-    maxTokens: 10240,
+    images: paperImgs,
+    maxTokens: 12288,
     attempts: 2,
-    budgetMs: 55000,
+    budgetMs: 75000,
   });
 
+  // 后置确定性 JS 防错闸门：剔除压轴题、剔除填空满分时的填空指控、剔除学生答案与标准答案实际一致的误判
   const rawConfirmed = Array.isArray(json?.confirmedIssues)
     ? json.confirmedIssues.filter((x) => x && (x.question || x.issue))
     : [];
-  const challengeNoSet = new Set(
-    (digest?.questions || []).filter((q) => q && q.isChallenge).map((q) => String(q.no || "").replace(/\s+/g, ""))
-  );
   const highConfirmed = rawConfirmed
     .filter((x) => {
+      if (x.isChallenge === true) return false;
       if (String(x.confidence || "high").toLowerCase() !== "high") return false;
       if (String(x.evidence || "").trim().length < 2) return false;
-      const qClean = String(x.question || "").replace(/\s+/g, "");
-      for (const c of challengeNoSet) {
-        if (c && (qClean === c || qClean.startsWith(c))) return false;
-      }
+      const isBlank = String(x.section || "").toLowerCase() === "blank";
+      if (isBlank && ledger.blankLost === 0) return false;
+      const wNorm = normMathAnswer(x.studentWritten);
+      const aNorm = normMathAnswer(x.standardAnswer);
+      if (wNorm && aNorm && wNorm === aNorm) return false;
       return true;
     })
     .slice(0, 6)
@@ -543,28 +359,24 @@ function computeVerifiedLedger(digest, audit, knownScore) {
       ? "答题卡已收到！部分页面角度偏斜或字迹较浅，系统暂不做勉强判断，彭老师会在后台查看原件。"
       : String(json?.summary || "").trim() || "已对照原卷查看基础题部分，具体请以彭老师人工查看为准。";
 
-  // 最终确定性兜底：若填空区确有扣分，既没进入错题明细又没在总结里提到填空，自动补齐提醒
-  const blankRangeNos = new Set(
-    (digest?.questions || []).filter((q) => q && q.section === "blank").map((q) => String(q.no || "").replace(/\s+/g, ""))
+  // 确定性兜底：填空确有扣分但未进入明细也未写进总结时自动补全提醒
+  const hasBlankIssue = rawConfirmed.some(
+    (x) =>
+      String(x.section || "").toLowerCase() === "blank" &&
+      String(x.confidence || "high").toLowerCase() === "high" &&
+      x.isChallenge !== true
   );
-  const hasBlankIssue = highConfirmed.some((it) => {
-    const qClean = String(it.question || "").replace(/\s+/g, "");
-    for (const b of blankRangeNos) {
-      if (b && (qClean === b || qClean.startsWith(b))) return true;
-    }
-    return false;
-  });
   if (ledger.blankLost !== null && ledger.blankLost > 0 && !hasBlankIssue && !finalSummary.includes("填空")) {
     finalSummary = `${finalSummary.replace(/[。！!]+$/, "")}；另外填空题共扣 ${ledger.blankLost} 分（满分 ${ledger.blankFull} 分实得 ${ledger.blankEarned} 分），建议对照原卷核对错空。`;
   }
 
   const feedback = {
     status: "done",
-    pipelineVersion: PAPER_DIGEST_VERSION,
+    pipelineVersion: PIPELINE_VERSION,
     school,
     paperPagesUsed: paperImgs.length,
     sheetPagesUsed: sheetImgs.length,
-    ledger: ledgerSummaryObj,
+    ledger,
     summary: finalSummary,
     confirmedIssues: highConfirmed,
     uncertainItems: Array.isArray(json?.uncertainItems)
